@@ -1,0 +1,8 @@
+{"version":1,"createdAt":"2026-07-25T10:42:26+0200","products":[
+{"idProduct":5001,"name":"Lightning Bolt","idCategory":1,"categoryName":"Magic Single","idExpansion":1,"idMetacard":10,"dateAdded":"2007-01-01 00:00:00"},
+{"idProduct":5002,"name":"Swamp (V.1)","idCategory":1,"categoryName":"Magic Single","idExpansion":2,"idMetacard":11,"dateAdded":"2007-01-01 00:00:00"},
+{"idProduct":5003,"name":"Narwhal","idCategory":1,"categoryName":"Magic Single","idExpansion":3,"idMetacard":12,"dateAdded":"2007-01-01 00:00:00"},
+{"idProduct":5004,"name":"Lightning Bolt","idCategory":1,"categoryName":"Magic Single","idExpansion":4,"idMetacard":10,"dateAdded":"2010-01-01 00:00:00"},
+{"idProduct":5005,"name":"Art Series: Lightning Bolt","idCategory":1,"categoryName":"Magic Single","idExpansion":5,"idMetacard":13,"dateAdded":"2021-01-01 00:00:00"},
+{"idProduct":5006,"name":"Lightning Bolt","idCategory":1,"categoryName":"Magic Single","idExpansion":6,"idMetacard":10,"dateAdded":"2022-01-01 00:00:00"}
+]}

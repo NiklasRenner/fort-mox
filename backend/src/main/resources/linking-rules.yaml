@@ -1,0 +1,56 @@
+# Set-specific linking rules, bundled with the app (read by catalog/linking/SetRules).
+#
+# Most Cardmarket listings are linked to their Scryfall printing exactly, by the Cardmarket id Scryfall carries.
+# Some sets sell one printing as several listings (a special foil, an etched foil, a non-foil next to a silver foil)
+# that Scryfall doesn't list. Each rule below says, for a group of sets, what those extra listings are.
+#
+#   kind     what the extra listings are (the code for each kind is in catalog/linking)
+#   sets     Scryfall set codes the rule applies to
+#   matchOn  which data tells the listings apart:
+#              PRICES            which finishes Cardmarket has ever priced the listing in (foil only / non-foil only)
+#              PRODUCT_ID_ORDER  Cardmarket product id order, paired with Scryfall collector number order
+#              ONLY_PRINTING     the set has just one printing of the name
+#   note     optional sentence added to the explanation shown on the card page
+#   why      where the rule comes from
+#
+# Kinds always run in the same order (see CardLinker), whatever the order here. Changing this file re-links on the
+# next start. Single cards are pinned on the card page instead ("Wrong card?").
+
+rules:
+  - kind: SPECIAL_FOIL_LISTING
+    sets: [m3c, fic, msc]
+    matchOn: PRICES
+    why: >-
+      The Extras expansions of Commander MH3 (ripple foil), FINAL FANTASY and Marvel Super Heroes (surge foil) sell
+      the special foil of a regular card as its own listing, only ever priced as foil. Confirmed 16 Dec 2026.
+
+  - kind: SILVER_FOIL_VERSION
+    sets: [ltr]
+    matchOn: PRICES
+    why: >-
+      LotR Holiday Release sells a scroll showcase card's silver foil and its non-foil as two listings (Andúril:
+      V.1 non-foil, V.2 silver foil). Whichever of the two Scryfall links, the other one is the second finish.
+      Confirmed 16 Dec 2026.
+
+  - kind: ETCHED_LISTING
+    sets: [mh2]
+    matchOn: PRODUCT_ID_ORDER
+    why: >-
+      Modern Horizons 2 sells the etched foil of its retro frame cards as its own listing. Confirmed 16 Dec 2026.
+
+  - kind: ETCHED_LISTING
+    sets: [sta]
+    matchOn: PRODUCT_ID_ORDER
+    note: >-
+      Cardmarket sells Mystical Archive as V.1 English, V.2 Japanese, V.3 English etched and V.4 Japanese etched.
+    why: Mystical Archive, confirmed 16 Dec 2026.
+
+  - kind: LIST_REPRINT
+    sets: [plst]
+    matchOn: ONLY_PRINTING
+    why: >-
+      The List is sold under several Cardmarket expansions (The List, Mystery Booster 2 reprints, ...); a listing of
+      a card The List has once is that printing. Confirmed 16 Dec 2026.
+
+# Banned by Wizards in 2020 for racist and culturally offensive depictions: kept and priced, shown without art.
+withdrawn: [crusade, invoke prejudice, jihad, cleanse, stone-throwing devils, pradesh gypsies, imprison]

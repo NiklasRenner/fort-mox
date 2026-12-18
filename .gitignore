@@ -1,0 +1,44 @@
+# Local data: database, downloads, inbox, card images, scan photos, scan index, models, backup deploy key.
+# It holds your orders (sellers' names and addresses) and prices: never commit it.
+/data/
+backend/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+deploy_key*
+*.pk8
+
+# Secrets and machine-local settings
+.env
+.env.*
+.claude/settings.local.json
+
+# backend
+backend/build/
+backend/.gradle/
+.gradle/
+*.class
+# (keep backend/gradle/wrapper/gradle-wrapper.jar: ./gradlew needs it)
+
+# frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.cert/
+coverage/
+
+# tools
+__pycache__/
+*.pyc
+.venv/
+
+# logs
+*.log
+
+# editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

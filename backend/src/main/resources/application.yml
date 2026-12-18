@@ -1,0 +1,29 @@
+server:
+  port: 8080
+  tomcat:
+    # Tomcat allows only a few parts (files) per upload by default; the frontend sends batches of 20,
+    # this leaves room for other clients. -1 on swallow size avoids connection resets on rejected uploads.
+    max-part-count: 500
+    max-swallow-size: -1
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 500MB
+      max-request-size: 2GB
+  flyway:
+    locations: classpath:db/migration
+
+vault:
+  # Relative paths are resolved from the repository root (bootRun runs there).
+  data-dir: ${VAULT_DATA_DIR:./data}
+  inbox-dir: ${VAULT_INBOX_DIR:./data/inbox}
+  price-guide-url: https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_1.json
+  product-catalog-url: https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_1.json
+  scryfall-bulk-url: https://api.scryfall.com/bulk-data/default-cards
+  scryfall-max-age-days: 7
+  auto-download: true
+
+logging:
+  level:
+    dk.renner.vault: INFO
