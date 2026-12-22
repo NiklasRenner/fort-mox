@@ -14,7 +14,7 @@ export default function FlipCard({ card, front, back, foil, doubleFaced = true }
   /** false: the back is the card's printed back, not a second face (no foil shine there either) */
   doubleFaced?: boolean
 }) {
-  const { angle, dragging, showingBack, flip, handlers } = useFlip(() => flip())
+  const { angle, dragging, showingBack, flip, handlers } = useFlip()
 
   return (
     <div className="flip-wrap">

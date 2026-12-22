@@ -13,16 +13,28 @@ import java.util.stream.Collectors;
  * otherwise it only borrows the art.
  */
 public enum LinkMethod {
-    CARDMARKET_ID(true, true, true),   // Scryfall lists this exact Cardmarket product id
-    MANUAL(true, true, true),        // pinned by you (table link_override)
-    SAME_NUMBER(true, true, true),    // order-line collector number + name point at one printing in the anchor set
+    /** Scryfall lists this exact Cardmarket product id. */
+    CARDMARKET_ID(true, true, true),
+    /** Pinned by you (table link_override). */
+    MANUAL(true, true, true),
+    /** The order line's collector number and the name point at one printing in the anchor set. */
+    SAME_NUMBER(true, true, true),
+    /** A printing Scryfall wrongly gave to another expansion's listing, given back. */
+    FREED_PRINTING(true, true, true),
+    /** A second Cardmarket listing of a printing another listing already holds. */
     OTHER_LISTING(true, false, true),
-    SPECIAL_FOIL(true, false, true),   // an extra foil treatment of a printing (MH3 Commander ripple foil), foil only  // a second Cardmarket listing of a printing another listing already holds
-    TWIN_SET(true, false, false),     // expansion is a twin of a Scryfall set (foreign / alternate border): same card
-    WITHDRAWN(true, false, false),     // one of the seven cards banned in 2020: no art, no Scryfall link
-    SAME_SET(false, false, false),     // same name in the anchor set, but Scryfall doesn't list this exact product
-    NAME_ONLY(false, false, false),     // only the name matched: the card's regular printing
-    NONE(false, false, false);          // nothing matched
+    /** An extra foil treatment of a printing (MH3 Commander ripple foil), foil only. */
+    SPECIAL_FOIL(true, false, true),
+    /** The expansion is a twin of a Scryfall set (foreign / alternate border): same card. */
+    TWIN_SET(true, false, false),
+    /** One of the seven cards banned in 2020: no art, no Scryfall link. */
+    WITHDRAWN(true, false, false),
+    /** Same name in the anchor set, but Scryfall doesn't list this exact product. */
+    SAME_SET(false, false, false),
+    /** Only the name matched: the card's regular printing. */
+    NAME_ONLY(false, false, false),
+    /** Nothing matched. */
+    NONE(false, false, false);
 
     public final boolean certain;
     public final boolean finishesKnown;

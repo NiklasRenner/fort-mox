@@ -1,10 +1,15 @@
 package dk.renner.vault.sync;
 
+import dk.renner.vault.collection.CollectionRepository;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 /**
@@ -19,6 +24,8 @@ public class UserDataSnapshot {
     public static final String COLLECTION = "collection.jsonl";
     public static final String README = "README.md";
     public static final String LINKS = "card-links.jsonl";
+    public static final String DECKS = "decks.jsonl";
+    public static final String DECK_CARDS = "deck-cards.jsonl";
 
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
@@ -55,22 +62,25 @@ public class UserDataSnapshot {
         for (var o : orders) o.put("lines", linesByOrder.getOrDefault(o.get("orderId"), List.of()));
 
         var collection = jdbc.sql("""
-                SELECT ci.id_product AS idProduct, COALESCE(p.name, ol.name) AS name, p.set_name AS setName,
-                       ci.quantity, ci.foil, ci.condition, ci.language, ci.unit_price_cents AS unitPriceCents,
+                SELECT ci.id_product AS idProduct, ci.quantity, ci.foil, ci.condition, ci.language, ci.unit_price_cents AS unitPriceCents,
                        ci.acquired_on AS acquiredOn, ol.order_id AS fromOrder, ol.line_no AS fromOrderLine,
                        ci.note, ci.added_at AS addedAt
                 FROM collection_item ci
-                LEFT JOIN product p ON p.id_product = ci.id_product
                 LEFT JOIN order_line ol ON ol.id = ci.source_order_line
                 ORDER BY ci.id""").query().listOfRows();
 
         var links = jdbc.sql("""
-                SELECT o.id_product AS idProduct, cp.name AS cardmarketName, o.scryfall_id AS scryfallId,
-                       sc.name AS scryfallName, sc.set_name AS scryfallSet, sc.collector_number AS collectorNumber,
-                       o.note, o.created_at AS createdAt
-                FROM link_override o LEFT JOIN cm_product cp ON cp.id_product = o.id_product
-                LEFT JOIN scryfall_card sc ON sc.id = o.scryfall_id
-                ORDER BY o.id_product""").query().listOfRows();
+                SELECT id_product AS idProduct, scryfall_id AS scryfallId, note, created_at AS createdAt
+                FROM link_override ORDER BY id_product""").query().listOfRows();
+
+        // One line per deck and one per card, sorted by what they are (never by row id or time added), with no
+        // "last changed" times: a backup only changes where a deck did, by the lines that changed.
+        var decks = jdbc.sql("SELECT id AS deck, name, format, description, created_at AS createdAt FROM deck ORDER BY id")
+                .query().listOfRows();
+        var deckCards = jdbc.sql("""
+                SELECT deck_id AS deck, board, scryfall_id AS scryfallId, finish, quantity FROM deck_card
+                ORDER BY deck_id, CASE board WHEN 'commander' THEN 0 WHEN 'main' THEN 1 ELSE 2 END, scryfall_id, finish""")
+                .query().listOfRows();
 
         int cards = collection.stream().mapToInt(c -> ((Number) c.get("quantity")).intValue()).sum();
         var files = new LinkedHashMap<String, String>();
@@ -79,6 +89,8 @@ public class UserDataSnapshot {
         files.put(ORDERS, jsonl(orders));
         files.put(COLLECTION, jsonl(collection));
         if (!links.isEmpty()) files.put(LINKS, jsonl(links)); // only once you've corrected a card
+        if (!decks.isEmpty()) files.put(DECKS, jsonl(decks)); // only once you've made a deck
+        if (!deckCards.isEmpty()) files.put(DECK_CARDS, jsonl(deckCards));
         return files;
     }
 
@@ -90,7 +102,7 @@ public class UserDataSnapshot {
     }
 
     /**
-     * Replaces your orders, collection and order-file records with the ones in {@code files}.
+     * Replaces your orders, collection, decks and order-file records with the ones in {@code files}.
      * Runs in one transaction: it either fully applies or leaves everything as it was.
      */
     public void restore(Map<String, String> files) {
@@ -98,7 +110,28 @@ public class UserDataSnapshot {
         var orders = parse(files.get(ORDERS));
         var collection = parse(files.get(COLLECTION));
         var links = parse(files.get(LINKS));
+        var decks = parse(files.get(DECKS));
+        var deckCards = parse(files.get(DECK_CARDS));
         tx.executeWithoutResult(s -> {
+            jdbc.sql("DELETE FROM deck").update(); // and its cards: ON DELETE CASCADE
+            for (var d : decks) {
+                var keys = new GeneratedKeyHolder();
+                // the deck keeps its id (deck-cards.jsonl refers to it); backups from 18 Dec had none
+                jdbc.sql("INSERT INTO deck (id, name, format, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+                        .params(d.get("deck"), d.get("name"), d.get("format"), d.get("description"), d.get("createdAt"),
+                                d.get("createdAt"))
+                        .update(keys);
+                long deckId = keys.getKey().longValue();
+                // those first backups had each deck's cards inside its line
+                @SuppressWarnings("unchecked")
+                var cards = (List<Map<String, Object>>) d.getOrDefault("cards", List.of());
+                for (var c : cards) insertDeckCard(deckId, c, d.get("createdAt"));
+            }
+            for (var c : deckCards) {
+                Object createdAt = jdbc.sql("SELECT created_at FROM deck WHERE id = ?").param(c.get("deck"))
+                        .query(String.class).optional().orElse(null);
+                insertDeckCard(((Number) c.get("deck")).longValue(), c, createdAt);
+            }
             jdbc.sql("DELETE FROM link_override").update();
             for (var l : links) {
                 jdbc.sql("INSERT INTO link_override (id_product, scryfall_id, note, created_at) VALUES (?, ?, ?, ?)")
@@ -159,7 +192,7 @@ public class UserDataSnapshot {
                 }
             }
 
-            for (var c : collection) {
+            for (var c : collection) { // backups from before 22 Dec 2026 have copies without a condition or date
                 Long line = c.get("fromOrder") == null ? null : jdbc.sql(
                                 "SELECT id FROM order_line WHERE order_id = ? AND line_no = ?")
                         .params(c.get("fromOrder"), c.get("fromOrderLine")).query(Long.class).optional().orElse(null);
@@ -168,11 +201,31 @@ public class UserDataSnapshot {
                             acquired_on, source_order_line, note, added_at)
                         VALUES (:product, :qty, :foil, :cond, :lang, :price, :acquired, :line, :note, :added)""")
                         .param("product", c.get("idProduct")).param("qty", c.get("quantity")).param("foil", c.get("foil"))
-                        .param("cond", c.get("condition")).param("lang", c.get("language"))
-                        .param("price", c.get("unitPriceCents")).param("acquired", c.get("acquiredOn"))
+                        .param("cond", CollectionRepository.conditionOrDefault(str(c, "condition"))).param("lang", c.get("language"))
+                        .param("price", c.get("unitPriceCents"))
+                        .param("acquired", CollectionRepository.dateOrToday(acquiredOn(c)))
                         .param("line", line).param("note", c.get("note")).param("added", c.get("addedAt")).update();
             }
         });
+    }
+
+    /** The copy's date; an older backup's scanned card has none, so the day it was added (null if that is unknown too). */
+    private static String acquiredOn(Map<String, Object> copy) {
+        String date = str(copy, "acquiredOn"), added = str(copy, "addedAt");
+        if ((date != null && !date.isBlank()) || added == null) return date;
+        try {
+            return Instant.parse(added).atZone(ZoneId.systemDefault()).toLocalDate().toString();
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private void insertDeckCard(long deckId, Map<String, Object> c, Object addedAt) {
+        jdbc.sql("""
+                INSERT INTO deck_card (deck_id, board, scryfall_id, finish, quantity, added_at) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (deck_id, board, scryfall_id, finish) DO UPDATE SET quantity = quantity + excluded.quantity""")
+                .params(deckId, c.get("board"), c.get("scryfallId"), c.get("finish"), c.get("quantity"),
+                        addedAt == null ? Instant.now().toString() : addedAt).update();
     }
 
     private Long sourceFileId(String sha, String orderId) {
@@ -220,10 +273,12 @@ public class UserDataSnapshot {
 
                 | File | What's in it |
                 |---|---|
-                | `collection.jsonl` | Every collection entry: card, quantity, foil, price paid, when, and the order it came from |
+                | `collection.jsonl` | Every collection entry: Cardmarket product id, quantity, foil, price paid, when, and the order it came from |
                 | `orders.jsonl` | Your Cardmarket orders and their lines (no names or addresses, those are never stored); `status` marks refunded / never received orders, whose cards don't count as owned |
                 | `imports.jsonl` | Which order files were imported, by checksum, so re-importing them is still detected |
                 | `card-links.jsonl` | Cards you tied to a specific Scryfall printing yourself (only once you have) |
+                | `decks.jsonl` | Your decks, one per line: id, name, format |
+                | `deck-cards.jsonl` | The cards in them, one per line: deck id, board (commander / main / maybe), Scryfall printing id, finish, quantity |
 
                 One JSON object per line. Prices and card data aren't here: Vault downloads those itself.
 

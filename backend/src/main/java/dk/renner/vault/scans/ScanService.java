@@ -1,6 +1,7 @@
 package dk.renner.vault.scans;
 
 import dk.renner.vault.config.VaultProperties;
+import dk.renner.vault.shared.Hashing;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -10,12 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -53,9 +51,9 @@ public class ScanService {
         Path tmp = Files.createTempFile(dir, "upload-", ".part");
         try {
             String sha;
-            try (var digesting = new DigestInputStream(in, sha256())) {
+            try (var digesting = new DigestInputStream(in, Hashing.sha256())) {
                 Files.copy(digesting, tmp, StandardCopyOption.REPLACE_EXISTING);
-                sha = HexFormat.of().formatHex(digesting.getMessageDigest().digest());
+                sha = Hashing.hex(digesting.getMessageDigest());
             }
             var existing = repo.findBySha(sha);
             if (existing.isPresent()) return new Saved(existing.get(), true);
@@ -106,6 +104,10 @@ public class ScanService {
         return true;
     }
 
+    public Optional<ScanRepository.Photo> find(long id) {
+        return repo.find(id);
+    }
+
     public Path file(ScanRepository.Photo p) {
         Path f = dir.resolve(p.file()).normalize();
         if (!f.startsWith(dir.normalize())) throw new IllegalStateException("Bad path " + p.file());
@@ -149,13 +151,5 @@ public class ScanService {
         Path tmp = dir.resolve(MANIFEST + ".tmp");
         Files.writeString(tmp, manifest());
         Files.move(tmp, dir.resolve(MANIFEST), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

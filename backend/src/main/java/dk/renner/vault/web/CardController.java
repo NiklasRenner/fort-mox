@@ -1,9 +1,9 @@
 package dk.renner.vault.web;
 
 import dk.renner.vault.catalog.CardSummary;
-import dk.renner.vault.catalog.SearchQuery;
 import dk.renner.vault.catalog.CatalogRepository;
-
+import dk.renner.vault.catalog.ScryfallTags;
+import dk.renner.vault.catalog.SearchQuery;
 import dk.renner.vault.collection.CollectionRepository;
 import dk.renner.vault.orders.OrderRepository;
 import dk.renner.vault.prices.Era;
@@ -12,11 +12,13 @@ import dk.renner.vault.prices.PriceField;
 import dk.renner.vault.prices.PriceHistoryService;
 import dk.renner.vault.prices.PricePoint;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @RestController
@@ -27,38 +29,64 @@ public class CardController {
     private final MarketMovers movers;
     private final OrderRepository orders;
     private final CollectionRepository collection;
+    private final ScryfallTags tags;
 
     public CardController(CatalogRepository catalog, PriceHistoryService history, MarketMovers movers,
-                          OrderRepository orders, CollectionRepository collection) {
+                          OrderRepository orders, CollectionRepository collection, ScryfallTags tags) {
         this.catalog = catalog;
         this.history = history;
         this.movers = movers;
         this.orders = orders;
         this.collection = collection;
+        this.tags = tags;
     }
 
-    /** Card search. Every filter is optional; {@code rarity} is a comma list, prices are in cents. */
+    /**
+     * Card search: one page of cards and how many the search finds in all (cards, or printings unless
+     * {@code unique}). {@code q} is the search box's query language (see CardQuery), which carries every filter; a
+     * query it can't read answers 400 with a message for the user.
+     */
     @GetMapping("/cards/search")
-    public List<CardSummary> search(@RequestParam(defaultValue = "") String q,
-                                    @RequestParam(defaultValue = "") String set,
+    public ResponseEntity<?> search(@RequestParam(defaultValue = "") String q,
                                     @RequestParam(defaultValue = "true") boolean unique,
-                                    @RequestParam(defaultValue = "RELEVANCE") SearchQuery.Sort sort,
+                                    @RequestParam(defaultValue = "NAME") SearchQuery.Sort sort,
                                     @RequestParam(defaultValue = "60") int limit,
-                                    @RequestParam(defaultValue = "0") int offset,
-                                    @RequestParam(defaultValue = "") List<String> rarity,
-                                    @RequestParam(defaultValue = "ANY") SearchQuery.Owned owned,
-                                    @RequestParam(required = false) Long minPrice,
-                                    @RequestParam(required = false) Long maxPrice,
-                                    @RequestParam(defaultValue = "") String releasedFrom,
-                                    @RequestParam(defaultValue = "") String releasedTo) {
-        return catalog.search(new SearchQuery(q, set, unique, sort, Math.min(limit, 200), Math.max(offset, 0),
-                rarity, owned, minPrice, maxPrice, releasedFrom, releasedTo));
+                                    @RequestParam(defaultValue = "0") int offset) {
+        return answer(() -> catalog.search(new SearchQuery(q, unique, sort, Math.min(limit, 200), Math.max(offset, 0))));
     }
 
-    /** {@code listings}: every Cardmarket listing of this card's printing, itself included (one, unless split by finish). */
+    /**
+     * The Cardmarket listings in your collection that match {@code q}, for the Cards page's "Owned" view: it lists
+     * collection rows (printing + finish, with paid and gain) and keeps those whose product is in this list.
+     */
+    @GetMapping("/cards/owned-matches")
+    public ResponseEntity<?> ownedMatches(@RequestParam(defaultValue = "") String q) {
+        return answer(() -> catalog.ownedMatches(q));
+    }
+
+    /** A query the search box's language can't read answers 400 with a message for the user. */
+    private static ResponseEntity<?> answer(Supplier<Object> search) {
+        try {
+            return ResponseEntity.ok(search.get());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    /**
+     * {@code listings}: every Cardmarket listing of this card's printing, itself included (one, unless split by finish).
+     * {@code tags}: what the card does (removal, ramp ...), see ScryfallTags.
+     * {@code ownedPrintings}: copies you own of each printing of the card, see CollectionRepository.ownedByPrinting.
+     */
     public record CardDetail(CardSummary card, Map<String, Object> details, List<CardSummary> listings,
                              List<CardSummary> printings, List<OrderRepository.LineView> purchases,
-                             List<CollectionRepository.Item> owned) {}
+                             List<CollectionRepository.Item> owned, List<String> tags, Map<String, Integer> ownedPrintings) {}
+
+    /** The otag: labels, with how many cards have each (0 until the first download). */
+    @GetMapping("/cards/tags")
+    public List<Map<String, Object>> tags() {
+        return tags.counts();
+    }
 
     @GetMapping("/cards/{idProduct}")
     public CardDetail card(@PathVariable int idProduct) {
@@ -69,7 +97,8 @@ public class CardController {
         if (printings.isEmpty()) printings = List.of(card);
         List<CardSummary> listings = catalog.listings(card.printingId());
         if (listings.isEmpty()) listings = List.of(card);
-        return new CardDetail(card, details, listings, printings, orders.linesForProduct(idProduct), collection.itemsForProduct(idProduct));
+        return new CardDetail(card, details, listings, printings, orders.linesForProduct(idProduct), collection.itemsForProduct(idProduct),
+                tags.tagsOf(card.oracleId()), collection.ownedByPrinting(card.oracleId()));
     }
 
     /** Daily prices in euro cents, oldest first. Missing days are interpolated (estimated = true) unless fill=false. */

@@ -44,8 +44,7 @@ public class BackupController {
 
     @PostMapping("/sync")
     public Map<String, Object> syncNow() throws Exception {
-        GitBackup.Version v = sync.sync("Synced by hand");
-        return v == null ? Map.of("changed", false) : Map.of("changed", true, "version", v);
+        return changed(sync.sync("Synced by hand"));
     }
 
     @GetMapping("/history")
@@ -56,15 +55,18 @@ public class BackupController {
     @PostMapping("/restore/{commit}")
     public Map<String, Object> restore(@PathVariable String commit) throws Exception {
         if (!commit.matches("[0-9a-f]{40}")) throw new IllegalArgumentException("Not a version id");
-        GitBackup.Version v = sync.restore(commit);
-        return v == null ? Map.of("changed", false) : Map.of("changed", true, "version", v);
+        return changed(sync.restore(commit));
     }
 
     /** The repository already had a backup and you want this PC's data to win. */
     @PostMapping("/replace")
     public Map<String, Object> replace() throws Exception {
-        GitBackup.Version v = sync.replaceRemote();
-        return v == null ? Map.of("changed", false) : Map.of("changed", true, "version", v);
+        return changed(sync.replaceRemote());
+    }
+
+    /** @param version the new version, null when there was nothing new to store */
+    private static Map<String, Object> changed(GitBackup.Version version) {
+        return version == null ? Map.of("changed", false) : Map.of("changed", true, "version", version);
     }
 
     @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
@@ -74,9 +76,7 @@ public class BackupController {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> failed(Exception e) {
-        Throwable t = e;
-        while (t.getCause() != null && t.getCause() != t) t = t.getCause();
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(Map.of("message", "Sync failed: " + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage())));
+                .body(Map.of("message", "Sync failed: " + SyncService.rootMessage(e)));
     }
 }

@@ -6,10 +6,19 @@ backend/data/
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite
+# Exported orders, wherever they land. Only the made-up test fixtures belong in git.
+*.csv
+!backend/src/test/resources/fixtures/**/*.csv
+
+# Secrets and machine-local settings: the backup deploy key, the phone scanner's https certificate
 deploy_key*
 *.pk8
-
-# Secrets and machine-local settings
+*.x509
+*.pem
+*.key
+*.p12
+*.jks
 .env
 .env.*
 .claude/settings.local.json
@@ -26,6 +35,8 @@ node_modules/
 frontend/dist/
 frontend/.vite/
 frontend/.cert/
+*.tsbuildinfo
+*.local
 coverage/
 
 # tools
@@ -33,8 +44,11 @@ __pycache__/
 *.pyc
 .venv/
 
-# logs
+# logs and leftovers
 *.log
+*.bak
+*.orig
+*.tgz
 
 # editors / OS
 .idea/

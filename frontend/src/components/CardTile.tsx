@@ -5,27 +5,28 @@ import { money } from '../lib/format'
 import CardImage from './CardImage'
 import Change from './Change'
 import { linkMethodInfo } from '../lib/linkMethod'
-import { tileFoilBadge } from '../lib/listings'
+import { finishLabel, tileFoilBadge } from '../lib/listings'
 import { copyValue, copyValuePrev } from '../lib/value'
 import { FlipFaces } from './FlipCard'
 import FlipButton from './FlipButton'
+import FoilMark from './FoilMark'
 
 interface Props {
   card: CardSummary
   foil?: boolean
   quantity?: number
-  /** Overrides the price shown under the card (e.g. total value of owned copies). */
-  price?: number | null
-  footer?: React.ReactNode
+  /** In catalogue results: copies you own of this printing (or card), shown as a marker when more than 0. */
+  owned?: number
 }
 
-export default function CardTile({ card, foil = false, quantity, price, footer }: Props) {
+export default function CardTile({ card, foil = false, quantity, owned }: Props) {
   // The copy's value and its recent change (lib/value)
   const now = copyValue(card, foil)
   const prev = copyValuePrev(card, foil)
   const info = linkMethodInfo[card.linkMethod] ?? linkMethodInfo.NONE
   const badge = info.badge
   const foilBadge = tileFoilBadge(card, foil)
+  const etched = card.finish === 'etched'
   const [showBack, setShowBack] = useState(false)
   const turn = (e: React.SyntheticEvent) => { e.preventDefault(); e.stopPropagation(); setShowBack(!showBack) }
   return (
@@ -41,17 +42,24 @@ export default function CardTile({ card, foil = false, quantity, price, footer }
                       label={`${card.name}: ${showBack ? 'show front' : 'show back'}`} />
         </div>
       ) : <CardImage card={card} foil={foil} />}
-      {quantity !== undefined && quantity > 1 && <span className="qty">×{quantity}</span>}
-      {foilBadge && <span className="foil-badge">{foilBadge}</span>}
-      {badge && <span className="variant-badge" title={`${info.explain} The price is for this Cardmarket product.`}>{badge}</span>}
+      {/* everything about the copy goes under the picture, so the card itself stays readable */}
       <div className="tile-body">
-        <div className="tile-name" title={card.name}>{card.name}</div>
-        <div className="tile-set" title={card.setName ?? ''}>{card.setName ?? '—'}</div>
+        <div className="tile-head">
+          <span className="tile-title">
+            <span className="tile-name" title={card.name}>{card.name}</span>
+            {foilBadge && <FoilMark name={etched ? finishLabel.etched : foilBadge} etched={etched} />}
+          </span>
+          {quantity !== undefined && quantity > 1 && <span className="tile-qty">×{quantity}</span>}
+          {owned !== undefined && owned > 0 && <span className="tile-qty owned" title={`You own ${owned}`}>{owned} owned</span>}
+        </div>
+        <div className="tile-set" title={card.setName ?? undefined}>
+          {badge && <><span className="attention-text" title={`${info.explain} The price is for this Cardmarket product.`}>{badge}</span> · </>}
+          {card.setName ?? '—'}
+        </div>
         <div className="tile-price">
-          <span>{money(price !== undefined ? price : now)}</span>
+          <span>{money(now)}</span>
           <Change from={prev} to={now} />
         </div>
-        {footer}
       </div>
     </Link>
   )

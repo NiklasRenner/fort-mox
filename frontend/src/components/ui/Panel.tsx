@@ -1,18 +1,20 @@
 /**
- * A titled box for one group of content. The header row holds the title (with an optional count) on the left and
- * actions on the right. tone "attention" is for a panel that asks you to decide something.
+ * A titled group of content, straight on the page. The header row holds the title (with an optional count) on the left
+ * and actions on the right. tone "box" puts it on the app's one see-through box, for something you work in (a form, a
+ * tool, filters); "attention" is that box with an accent edge, for a panel that asks you to decide something.
  */
-export function Panel({ title, count, actions, tone, className = '', children, as: Tag = 'section' }: {
+export function Panel({ title, count, actions, tone, className = '', children, id }: {
   title?: React.ReactNode
   count?: number
   actions?: React.ReactNode
-  tone?: 'attention'
+  tone?: 'box' | 'attention'
   className?: string
   children?: React.ReactNode
-  as?: 'section' | 'div'
+  /** anchor for an in-page jump link */
+  id?: string
 }) {
   return (
-    <Tag className={`panel ${tone ?? ''} ${className}`}>
+    <section id={id} className={`panel ${tone ?? ''} ${className}`}>
       {(title || actions) && (
         <div className="panel-head">
           {title && <h2>{title}{count !== undefined && <span className="muted"> ({count})</span>}</h2>}
@@ -20,16 +22,6 @@ export function Panel({ title, count, actions, tone, className = '', children, a
         </div>
       )}
       {children}
-    </Tag>
-  )
-}
-
-/** A titled part inside a panel. */
-export function SubSection({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="subsection">
-      <h3>{title}</h3>
-      {children}
-    </div>
+    </section>
   )
 }

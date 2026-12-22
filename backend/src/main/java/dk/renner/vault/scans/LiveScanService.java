@@ -21,10 +21,14 @@ public class LiveScanService {
 
     private final ScanService scans;
     private final CardRecognizer recognizer;
+    private final ScanImport toAdd;
+    private final ScanSessions sessions;
 
-    public LiveScanService(ScanService scans, CardRecognizer recognizer) {
+    public LiveScanService(ScanService scans, CardRecognizer recognizer, ScanImport toAdd, ScanSessions sessions) {
         this.scans = scans;
         this.recognizer = recognizer;
+        this.toAdd = toAdd;
+        this.sessions = sessions;
     }
 
     public record Captured(ScanRepository.Photo photo, CardRecognizer.Result result) {}
@@ -52,16 +56,19 @@ public class LiveScanService {
         var saved = scans.save(new ByteArrayInputStream(image), contentType, "live.jpg", tags);
         var best = r.best();
         long id = saved.photo().id();
+        if (!saved.duplicate()) {
+            toAdd.enlist(id); // every kept card goes on the add-to-collection list, in the open session
+            sessions.join(id, sessions.currentOrStart());
+        }
         var photo = scans.recordGuess(id, g == null ? null : guide, best == null ? null : best.card().id(),
                 best == null ? null : best.inliers(), (int) r.millis());
-        // A label to start from: the winner, with its finish when it only comes in one. Unconfirmed until the user acts.
+        // A label to start from: the winner, normal unless it doesn't come in normal. Unconfirmed until the user acts.
         if (best != null && photo.printingId() == null) {
-            String[] finishes = best.card().finishes() == null ? new String[0] : best.card().finishes().split(",");
-            String finish = finishes.length == 1 && ScanTags.FINISHES.contains(finishes[0]) ? finishes[0] : null;
+            String finish = ScanTags.defaultFinish(best.card().finishes());
             photo = scans.update(id, new ScanRepository.Tags(null, best.card().id(), finish, photo.sleeve(),
                     photo.lighting(), photo.notes())).orElseThrow();
         }
-        return new Captured(photo, r);
+        return new Captured(scans.find(id).orElse(photo), r);
     }
 
     /** "x,y,w,h" as fractions of the frame; null when missing or nonsense. */
@@ -76,5 +83,4 @@ public class LiveScanService {
             return null;
         }
     }
-
 }

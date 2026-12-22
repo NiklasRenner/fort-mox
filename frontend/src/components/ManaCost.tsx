@@ -1,4 +1,8 @@
 import { cachedImage } from '../lib/images'
+
+/** Scryfall's picture of a symbol, by what is between its braces: "2", "U", "W/B". */
+const symbolImage = (symbol: string) => cachedImage(`https://svgs.scryfall.io/card-symbols/${symbol.replace('/', '')}.svg`)
+
 /** Renders "{2}{U}{U}" with Scryfall's official symbol images. */
 export default function ManaCost({ cost, size = 16 }: { cost?: string | null; size?: number }) {
   if (!cost) return null
@@ -11,7 +15,7 @@ export default function ManaCost({ cost, size = 16 }: { cost?: string | null; si
           {[...face.matchAll(/\{([^}]+)\}/g)].map((m, i) => (
             <img
               key={i}
-              src={cachedImage(`https://svgs.scryfall.io/card-symbols/${m[1].replace('/', '')}.svg`)}
+              src={symbolImage(m[1])}
               alt={`{${m[1]}}`}
               width={size}
               height={size}
@@ -36,7 +40,7 @@ export function RulesText({ text }: { text?: string | null }) {
               <img
                 key={i}
                 className="sym"
-                src={cachedImage(`https://svgs.scryfall.io/card-symbols/${part.slice(1, -1).replace('/', '')}.svg`)}
+                src={symbolImage(part.slice(1, -1))}
                 alt={part}
                 width={14}
                 height={14}

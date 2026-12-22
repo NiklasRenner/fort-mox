@@ -3,8 +3,8 @@
 Read README.md first: it has the architecture, package map and data flow.
 
 - Backend: Java 21, Spring Boot 4, plain SQL through `JdbcClient` (no JPA), SQLite, Flyway. Jackson 3 (`tools.jackson.*`).
-- Keep the package boundaries: feature packages (`ingest`, `orders`, `prices`, `catalog`, `collection`, `sync`) hold logic
-  and SQL; `web` holds controllers only. Parsing stays in pure classes with unit tests.
+- Keep the package boundaries: feature packages (`ingest`, `orders`, `prices`, `catalog`, `collection`, `decks`, `scans`, `sync`)
+  hold logic and SQL; `web` holds controllers only. Parsing stays in pure classes with unit tests.
 - New file type to import: add a `FileKind`, teach `FileSniffer` to recognise it, implement `FileImporter` in its
   feature package. Ingest, dedupe by hash and the upload/scan UI then work for it with no other changes.
 - Schema changes: new `backend/src/main/resources/db/migration/V<n>__<what>.sql`. Never edit an existing migration.
@@ -37,12 +37,21 @@ Read README.md first: it has the architecture, package map and data flow.
   `ModelFiles.MODEL_VERSION`, which names the index file, so the index is rebuilt. Thresholds are in `CardRecognizer`.
 - Text boxes whose value lives in the URL use `components/SyncedInput` (binding them straight to the URL drops letters).
 - Frontend: all HTTP goes through `src/api/client.ts`; JSON types in `src/api/types.ts` mirror the backend records.
-- UI: build screens from `components/ui` (Button, Panel, PageHeader, Badge, Segmented, Field) and the tokens at the
+- UI: build screens from `components/ui` (Button, Panel, PageHeader, Badge, Segmented, Field, Carousel) and the tokens at the
   top of `styles.css` (`--space-*`, `--text-*`, `--control-h*`); no one-off sizes or colours. Every page starts with
-  `PageHeader` (Collection is the exception: its headline is the collection value); one primary button per screen.
-  The look is "Vellum" (design canvas https://claude.ai/artifact/GNHwrHajwbiAF4nLkBFGS3): brass (`--gold`) = actions,
-  active state, needs attention; green/red = gains/losses only; blue = foil only. Fonts are self-hosted in
-  `public/fonts`: IBM Plex Sans for UI, IBM Plex Mono for every number (`.num`), Cormorant SC (`--display`) for the
-  wordmark and h1, Cormorant Garamond (`--serif`) for card text. The gem from the logo is the only ornament.
+  `PageHeader` (Home is the exception: its headline is the collection value); one primary button per screen.
+  The look is "Ember": a quiet warm near-black interface with few boxes, and colour that comes from the cards.
+  `components/PageArt` puts the art of what the page is about behind its top (one per page at most; pages that aren't
+  about a card take a fixed one from `lib/pageArt.ts`). One set of colours on every page (tokens in `styles.css`):
+  `--accent` (orange) = the main action, links, charts, needs attention; `--chosen` (deep ember) = the tab, option, filter
+  or row that is on; `--control` = every other button and select; `--field` = what you type in; `--box`
+  (`<Panel tone="box">`) = the one see-through box, for things you work in. Never style a button or box for one page, and
+  no plain grey, black or white. Pale blue = foil only; `--up`/`--down` = gains/losses,
+  success/failure and legal/banned (`--restricted` yellow and `--game-changer` blue only there). Never tell things apart by colour alone: changes in value go through `trendClass` or `Change`,
+  which add an arrow to the sign. Fonts are self-hosted in `public/fonts`: Geist for everything including numbers,
+  Grenze (`--name`) only for the wordmark, page titles, card and deck names. No uppercase labels, no ornaments.
+- A page in `pages/` loads data and puts parts together; its parts live in `components/deck`, `components/card` and
+  `components/scan`. Shared bits: `useTask` (busy / error around a button), `useCopied`, `useRefreshDeck`, `plural`.
+- Changed behaviour gets a test: `AppTest` for the API, `openApp` (`frontend/src/test/app.tsx`) for a page.
 - Run `./gradlew test` (backend) and `npm test && npx tsc -b` (frontend) before committing.
 - Before and after changing linking rules or query SQL, compare `tools/snapshot.py` recordings on real data.

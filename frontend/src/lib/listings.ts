@@ -1,10 +1,9 @@
 import type { CardSummary } from '../api/types'
 import { pricedFoilOnly } from './value'
 
-/**
- * A Scryfall printing can have several Cardmarket listings, split by finish (LotR Holiday Release sells the
- * non-foil and the holiday foil separately). These helpers pick the listing whose prices to show for a finish.
- */
+// A Scryfall printing can have several Cardmarket listings, split by finish (LotR Holiday Release sells the non-foil and
+// the holiday foil separately). These helpers name them and pick the listing whose prices to show for a finish.
+
 /** Finishes, and special foils by Scryfall's promo_types name (same list as the backend's Treatments). */
 export const finishLabel: Record<string, string> = {
   nonfoil: 'Non-foil', foil: 'Foil', etched: 'Etched foil',
@@ -15,11 +14,6 @@ export const finishLabel: Record<string, string> = {
   oilslick: 'Oil slick foil', invisibleink: 'Invisible ink foil', facetfoil: 'Facet foil', dazzlefoil: 'Dazzle foil',
   dragonscalefoil: 'Dragon scale foil', cosmicfoil: 'Cosmic foil', singularityfoil: 'Singularity foil',
   chocobotrackfoil: 'Chocobo track foil', firstplacefoil: 'First place foil', embossed: 'Embossed foil',
-}
-
-/** "Foil", or the special foil a listing's foil is ("Silver foil"). */
-export function foilName(listing: CardSummary): string {
-  return (listing.foilTreatment && finishLabel[listing.foilTreatment]) || 'Foil'
 }
 
 /** The special foil's name ("Fracture foil") when a listing's foil is one, else null. */
@@ -66,3 +60,15 @@ export function finishesOf(card: Pick<CardSummary, 'trend' | 'trendFoil'>, scryf
   if (list.length) return { normal: list.includes('nonfoil'), foil: list.some((f) => f !== 'nonfoil') }
   return { normal: !pricedFoilOnly(card), foil: card.trendFoil !== null || card.trend === null }
 }
+
+/** Key of ownedPrintings: the Scryfall printing, or the listing itself when it only borrows art. */
+export const printingKey = (c: CardSummary) => c.printingId ?? `product:${c.idProduct}`
+
+/** The printings you own first, each part in the order it came in. {@code owned}: copies per printingKey. */
+export function ownedFirst(printings: CardSummary[], owned: Record<string, number>): CardSummary[] {
+  const mine = (p: CardSummary) => (owned[printingKey(p)] ?? 0) > 0
+  return [...printings.filter(mine), ...printings.filter((p) => !mine(p))]
+}
+
+/** The product's page on Cardmarket. */
+export const cardmarketProduct = (id: number) => `https://www.cardmarket.com/en/Magic/Products?idProduct=${id}`

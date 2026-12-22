@@ -17,8 +17,8 @@ vi.mock('./pages/OrdersPage', () => stub('orders'))
 vi.mock('./pages/OrderPage', () => ({ default: function Order() { return <p>order {useParams().id} {useLocation().pathname}</p> } }))
 vi.mock('./pages/CardDataPage', () => stub('card-data'))
 vi.mock('./pages/BackupPage', () => stub('backup'))
-vi.mock('./pages/CollectionPage', () => stub('collection'))
-vi.mock('./pages/SearchPage', () => stub('search'))
+vi.mock('./pages/HomePage', () => stub('home'))
+vi.mock('./pages/CardsPage', () => ({ default: function Cards() { const l = useLocation(); return <p>cards {l.pathname}{l.search}</p> } }))
 vi.mock('./pages/MarketPage', () => stub('market'))
 vi.mock('./pages/ScanPage', () => stub('scan'))
 vi.mock('./pages/CardPage', () => stub('card'))
@@ -35,6 +35,8 @@ describe('settings routes', () => {
     ['/settings/orders/42', 'order 42 /settings/orders/42'],
     ['/settings/backup', 'backup /settings/backup'],
     ['/scan', 'scan /scan'],
+    ['/', 'home /'],
+    ['/cards', 'cards /cards'],
   ])('%s shows the right page', (path, text) => {
     at(path)
     expect(screen.getByText(text)).toBeTruthy()
@@ -49,5 +51,14 @@ describe('settings routes', () => {
   ])('old address %s redirects under Settings', (path, text) => {
     at(path)
     expect(screen.getByText(text)).toBeTruthy()
+  })
+})
+
+describe('old search address', () => {
+  afterEach(cleanup)
+
+  it('opens Cards with every card in scope, keeping the query and mapping the sort', () => {
+    at('/search?q=bolt&sort=PRICE_DESC&all=1')
+    expect(screen.getByText('cards /cards?q=bolt&sort=value&all=1&scope=all')).toBeTruthy()
   })
 })

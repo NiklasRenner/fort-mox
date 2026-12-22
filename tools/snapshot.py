@@ -20,10 +20,11 @@ import sys
 import urllib.parse
 import urllib.request
 
-QUERIES = ["", "bolt", "doom", "swamp", "sol ring", "persecutor", "ranger-captain", "crusade", "token"]
-SORTS = ["RELEVANCE", "PRICE_DESC", "PRICE_ASC", "NEWEST", "NAME"]
-FILTERS = [{}, {"owned": "OWNED"}, {"owned": "UNOWNED", "minPrice": "1000"}, {"rarity": "mythic", "set": "ltc"},
-           {"releasedFrom": "1993-01-01", "releasedTo": "1996-12-31"}, {"maxPrice": "50"}]
+QUERIES = ["", "bolt", "doom", "swamp", "sol ring", "persecutor", "ranger-captain", "crusade", "token",
+           "t:goblin c:r", "otag:removal", "f:modern mv<=2", "is:ownedcard", "earth's mightiest"]
+SORTS = ["NAME", "PRICE_DESC", "PRICE_ASC", "NEWEST", "SET"]
+# every filter is part of the query language; each is added to each query
+FILTERS = ["", "is:owned", "!is:owned p:10-", "r:mythic s:ltc", "y:1993-1996", "p:-0.5"]
 PRODUCT_COLUMNS = ["id_product", "name", "set_name", "set_code", "collector_number", "rarity", "released_at",
                    "oracle_id", "scryfall_id", "image_normal", "image_art_crop", "is_mtg", "hidden", "id_expansion",
                    "link_method", "link_note", "link_certain", "finishes", "foil_only", "printing_id", "finish"]
@@ -44,7 +45,10 @@ def take(out, api, db):
             for unique in ("true", "false"):
                 for i, f in enumerate(FILTERS):
                     key = f"q={q}|sort={sort}|unique={unique}|filter={i}"
-                    search[key] = get(api, "/api/cards/search", q=q, sort=sort, unique=unique, limit=100, **f)
+                    found = get(api, "/api/cards/search", q=f"{q} {f}".strip(), sort=sort, unique=unique, limit=100)
+                    # {cards, count} since 21 Dec 2026, a bare list before
+                    search[key] = found if isinstance(found, dict) else {"cards": found, "count": get(
+                        api, "/api/cards/search/count", q=f"{q} {f}".strip(), unique=unique)["count"]}
     sections["search"] = search
 
     collection = get(api, "/api/collection")

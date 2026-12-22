@@ -1,7 +1,11 @@
 package dk.renner.vault.scans.recognition;
 
+import nu.pattern.OpenCV;
+import org.opencv.core.Core;
 import org.opencv.core.Mat;
 import org.opencv.core.MatOfByte;
+import org.opencv.core.MatOfPoint2f;
+import org.opencv.core.Point;
 import org.opencv.core.Rect;
 import org.opencv.core.Size;
 import org.opencv.imgcodecs.Imgcodecs;
@@ -17,7 +21,7 @@ public final class OpenCv {
         if (loaded) return;
         synchronized (OpenCv.class) {
             if (!loaded) {
-                nu.pattern.OpenCV.loadLocally();
+                OpenCV.loadLocally();
                 loaded = true;
             }
         }
@@ -50,7 +54,25 @@ public final class OpenCv {
         return new Rect(x0, y0, x1 - x0, y1 - y0);
     }
 
+    /** The part of the picture inside {@code corners} (TL, TR, BR, BL), stretched to {@code width} x {@code height}. */
+    static Mat flatten(Mat m, int width, int height, Point... corners) {
+        return flatten(m, width, height, Imgproc.INTER_LINEAR, Core.BORDER_CONSTANT, corners);
+    }
+
+    static Mat flatten(Mat m, int width, int height, int interpolation, int border, Point... corners) {
+        Mat transform = Imgproc.getPerspectiveTransform(new MatOfPoint2f(corners), new MatOfPoint2f(
+                new Point(0, 0), new Point(width, 0), new Point(width, height), new Point(0, height)));
+        Mat out = new Mat();
+        Imgproc.warpPerspective(m, out, transform, new Size(width, height), interpolation, border);
+        transform.release();
+        return out;
+    }
+
+    static double distance(Point a, Point b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
     private static int clamp(int v, int lo, int hi) {
-        return Math.max(lo, Math.min(hi, v));
+        return Math.max(lo, Math.min(hi, v)); // unlike Math.clamp, no error when hi < lo
     }
 }

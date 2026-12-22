@@ -1,7 +1,7 @@
 /**
  * The Fort Mox mark: a tapered keep with overhanging battlements, the gem cut out of it as a window, with one bright
- * top facet so it reads as a gem even at 16 px. One shape in currentColor (brass in the top bar).
- * public/favicon.svg is the same drawing in gold.
+ * top facet so it reads as a gem even at 16 px. One shape in currentColor (the text's colour in the top bar).
+ * public/favicon.svg is the same drawing in the accent colour.
  */
 export default function Logo({ size = 22 }: { size?: number }) {
   return (

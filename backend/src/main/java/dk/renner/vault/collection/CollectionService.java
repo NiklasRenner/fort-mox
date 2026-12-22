@@ -9,7 +9,6 @@ import dk.renner.vault.prices.Valuation;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
-
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -40,8 +39,11 @@ public class CollectionService {
                         long paidCents, int pricedQuantity, Long unitValuePrevCents, List<Long> itemIds,
                         List<Copy> copies) {}
 
-    /** One collection item: {@code acquiredOn} is the order date (yyyy-MM-dd) for cards that came from an order. */
-    public record Copy(long id, int quantity, Long unitPriceCents, String acquiredOn) {}
+    /**
+     * One collection item: {@code acquiredOn} is the order date (yyyy-MM-dd) for cards that came from an order, or the
+     * day you got it (the day of the scan for scanned ones); {@code addedAt} when it went into the collection (an instant).
+     */
+    public record Copy(long id, int quantity, Long unitPriceCents, String acquiredOn, String addedAt) {}
 
     /**
      * @param valueCents       today's value of every copy
@@ -79,7 +81,7 @@ public class CollectionService {
             Long prev = Valuation.copyValue(c.valuePrev(), c.valueFoilPrev(), k.foil());
             out.add(new Entry(c, k.foil(), qty, unit, unit == null ? null : unit * qty, paid, pricedQty, prev,
                     list.stream().map(CollectionRepository.Item::id).toList(),
-                    list.stream().map(i -> new Copy(i.id(), i.quantity(), i.unitPriceCents(), i.acquiredOn())).toList()));
+                    list.stream().map(i -> new Copy(i.id(), i.quantity(), i.unitPriceCents(), i.acquiredOn(), i.addedAt())).toList()));
         });
         out.sort(Comparator.comparing((Entry e) -> e.valueCents() == null ? 0 : e.valueCents()).reversed());
         return out;

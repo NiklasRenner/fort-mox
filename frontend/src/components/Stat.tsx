@@ -1,8 +1,10 @@
+import type { Trend } from '../lib/format'
+
 export default function Stat({ label, value, sub, tone }: {
   label: string
   value: React.ReactNode
   sub?: React.ReactNode
-  tone?: 'up' | 'down' | 'flat'
+  tone?: Trend
 }) {
   return (
     <div className="stat">

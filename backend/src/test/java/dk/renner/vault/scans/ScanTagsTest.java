@@ -16,6 +16,15 @@ class ScanTagsTest {
     }
 
     @Test
+    void scannedCardsAreNormalUnlessThePrintingIsNot() {
+        assertThat(ScanTags.defaultFinish("nonfoil,foil")).isEqualTo("nonfoil");
+        assertThat(ScanTags.defaultFinish(null)).isEqualTo("nonfoil");
+        assertThat(ScanTags.defaultFinish("foil")).isEqualTo("foil");
+        assertThat(ScanTags.defaultFinish("foil,etched")).isEqualTo("foil");
+        assertThat(ScanTags.defaultFinish("etched")).isEqualTo("etched");
+    }
+
+    @Test
     void cleansValues() {
         var t = ScanTags.clean(null, " ", "ETCHED", null, " lamp ", "");
         assertThat(t.printingId()).isNull();

@@ -17,6 +17,10 @@ export const linkMethodInfo: Record<LinkMethod, { label: string; badge: string |
     label: 'Same number', badge: null,
     explain: 'Cardmarket’s collector number (from your order) and the name point at exactly one Scryfall printing. Cardmarket just sells that printing as more than one product, for example the etched foil.',
   },
+  FREED_PRINTING: {
+    label: 'Left-over printing', badge: null,
+    explain: 'Scryfall gave this printing’s Cardmarket id to a listing in another expansion by mistake (a gold-bordered World Championship card), so it goes to the listing here that has no id. With several such listings, which takes which printing follows Cardmarket’s product order.',
+  },
   OTHER_LISTING: {
     label: 'Same printing', badge: null,
     explain: 'Scryfall has one printing with this name in the set, and another Cardmarket listing already carries its id. Cardmarket sells it more than once (a stamp or foil treatment), so it is that card.',
@@ -47,4 +51,4 @@ export const linkMethodInfo: Record<LinkMethod, { label: string; badge: string |
   },
 }
 
-export const linkMethodOrder: LinkMethod[] = ['CARDMARKET_ID', 'MANUAL', 'SAME_NUMBER', 'OTHER_LISTING', 'SPECIAL_FOIL', 'TWIN_SET', 'WITHDRAWN', 'SAME_SET', 'NAME_ONLY', 'NONE']
+export const linkMethodOrder: LinkMethod[] = ['CARDMARKET_ID', 'MANUAL', 'SAME_NUMBER', 'FREED_PRINTING', 'OTHER_LISTING', 'SPECIAL_FOIL', 'TWIN_SET', 'WITHDRAWN', 'SAME_SET', 'NAME_ONLY', 'NONE']

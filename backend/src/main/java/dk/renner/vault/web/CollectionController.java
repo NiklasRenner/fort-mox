@@ -8,7 +8,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -76,8 +75,7 @@ public class CollectionController {
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Long> add(@Valid @RequestBody AddRequest r) {
         long id = items.insert(new CollectionRepository.NewItem(r.idProduct(), r.quantity(), r.foil(), r.condition(),
-                r.language(), r.unitPriceCents(), r.acquiredOn() == null ? LocalDate.now().toString() : r.acquiredOn(),
-                r.note()));
+                r.language(), r.unitPriceCents(), r.acquiredOn(), r.note()));
         return Map.of("id", id);
     }
 

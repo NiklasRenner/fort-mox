@@ -1,17 +1,14 @@
 package dk.renner.vault.images;
 
 import dk.renner.vault.config.VaultProperties;
+import dk.renner.vault.shared.Hashing;
 import dk.renner.vault.shared.Http;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -40,7 +37,8 @@ public class ImageCache {
             throw new IllegalArgumentException("Not a Scryfall image");
         String ext = extension(uri.getPath());
         // the query (?1783...) is Scryfall's version stamp: a new one means a new picture, so it's part of the key
-        Path file = dir.resolve(uri.getHost()).resolve(sha256(url).substring(0, 2)).resolve(sha256(url) + ext);
+        String key = Hashing.sha256(url);
+        Path file = dir.resolve(uri.getHost()).resolve(key.substring(0, 2)).resolve(key + ext);
         if (!Files.exists(file)) {
             synchronized (locks.computeIfAbsent(url, k -> new Object())) {
                 try {
@@ -62,13 +60,5 @@ public class ImageCache {
         if (p.endsWith(".png")) return ".png";
         if (p.endsWith(".svg")) return ".svg";
         return ".jpg";
-    }
-
-    private static String sha256(String s) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

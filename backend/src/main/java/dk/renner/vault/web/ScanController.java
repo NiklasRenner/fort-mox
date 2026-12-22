@@ -1,10 +1,13 @@
 package dk.renner.vault.web;
 
 import dk.renner.vault.scans.LiveScanService;
+import dk.renner.vault.scans.ScanImport;
 import dk.renner.vault.scans.ScanRepository;
-import dk.renner.vault.scans.recognition.IndexBuilder;
 import dk.renner.vault.scans.ScanService;
+import dk.renner.vault.scans.ScanSessions;
 import dk.renner.vault.scans.ScanTags;
+import dk.renner.vault.scans.recognition.CardRecognizer;
+import dk.renner.vault.scans.recognition.IndexBuilder;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -15,9 +18,14 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.concurrent.Callable;
 
 /** The Scan page: photos of cards, stored as a labelled dataset (see ScanService). */
 @RestController
@@ -27,12 +35,28 @@ public class ScanController {
     private final ScanRepository repo;
     private final LiveScanService live;
     private final IndexBuilder index;
+    private final ScanImport toAdd;
+    private final CardRecognizer recognizer;
+    private final ScanSessions sessions;
 
-    public ScanController(ScanService scans, ScanRepository repo, LiveScanService live, IndexBuilder index) {
+    public ScanController(ScanService scans, ScanRepository repo, LiveScanService live, IndexBuilder index,
+                          ScanImport toAdd, CardRecognizer recognizer, ScanSessions sessions) {
         this.scans = scans;
         this.repo = repo;
         this.live = live;
         this.index = index;
+        this.toAdd = toAdd;
+        this.recognizer = recognizer;
+        this.sessions = sessions;
+    }
+
+    /** Input the services refuse (IllegalArgumentException) answers 400 with their message. */
+    private static <T> T checked(Callable<T> action) throws Exception {
+        try {
+            return action.call();
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     public record Overview(int total, int labelled, String folder, List<ScanRepository.Photo> recent) {}
@@ -53,14 +77,14 @@ public class ScanController {
                              @RequestParam(required = false) String finish,
                              @RequestParam(required = false) String sleeve,
                              @RequestParam(required = false) String lighting,
-                             @RequestParam(required = false) String notes) throws IOException {
-        try (var in = file.getInputStream()) {
-            var saved = scans.save(in, file.getContentType(), file.getOriginalFilename(),
-                    ScanTags.clean(idProduct, printingId, finish, sleeve, lighting, notes));
-            return new SaveResult(saved.photo(), saved.duplicate());
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
+                             @RequestParam(required = false) String notes) throws Exception {
+        return checked(() -> {
+            try (var in = file.getInputStream()) {
+                var saved = scans.save(in, file.getContentType(), file.getOriginalFilename(),
+                        ScanTags.clean(idProduct, printingId, finish, sleeve, lighting, notes));
+                return new SaveResult(saved.photo(), saved.duplicate());
+            }
+        });
     }
 
     public record TagsBody(Integer idProduct, String printingId, String finish, String sleeve, String lighting, String notes,
@@ -68,14 +92,10 @@ public class ScanController {
 
     /** Replaces all of a photo's tags (send the ones to keep too). {@code confirmed} is only changed when sent. */
     @PutMapping("/{id}")
-    public ScanRepository.Photo update(@PathVariable long id, @RequestBody TagsBody b) throws IOException {
-        try {
-            return scans.update(id, ScanTags.clean(b.idProduct(), b.printingId(), b.finish(), b.sleeve(), b.lighting(), b.notes()),
-                            b.confirmed())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
+    public ScanRepository.Photo update(@PathVariable long id, @RequestBody TagsBody b) throws Exception {
+        var tags = checked(() -> ScanTags.clean(b.idProduct(), b.printingId(), b.finish(), b.sleeve(), b.lighting(), b.notes()));
+        return checked(() -> scans.update(id, tags, b.confirmed()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     /**
@@ -86,12 +106,118 @@ public class ScanController {
     public LiveScanService.Captured live(@RequestParam("file") MultipartFile file,
                                          @RequestParam(required = false) String guide,
                                          @RequestParam(required = false) String sleeve,
-                                         @RequestParam(defaultValue = "false") boolean force) throws IOException, InterruptedException {
+                                         @RequestParam(defaultValue = "false") boolean force) throws Exception {
+        return checked(() -> live.capture(file.getBytes(), file.getContentType(), guide, sleeve, force));
+    }
+
+    /**
+     * Live scanner, first step: is there a card in this (small) frame? Takes ~50 ms, so the phone only uploads the
+     * full frame, and beeps "got it", when there is.
+     */
+    @PostMapping(value = "/live/probe", consumes = "multipart/form-data")
+    public CardRecognizer.Probe probe(@RequestParam("file") MultipartFile file) throws Exception {
+        return checked(() -> recognizer.probe(file.getBytes()));
+    }
+
+    /**
+     * The phone's own diary of the live scanner (each shot, check, read and error, with times), so problems that
+     * only show on the phone can be seen afterwards: appended to data/scans/phone-log.txt.
+     */
+    @PostMapping(value = "/live/log", consumes = MediaType.TEXT_PLAIN_VALUE)
+    public ResponseEntity<Void> phoneLog(@RequestBody String lines) throws IOException {
+        if (lines.length() > 200_000) throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE);
+        Files.createDirectories(scans.dir());
+        var clean = lines.replace("\r", "").strip();
+        if (!clean.isEmpty()) {
+            synchronized (this) {
+                Files.writeString(scans.dir().resolve("phone-log.txt"), "# received " + Instant.now() + "\n" + clean + "\n",
+                        StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            }
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    // ----- scan sessions (one sitting at the live scanner, e.g. one deck) -----
+
+    @GetMapping("/sessions")
+    public List<ScanSessions.Session> sessions() {
+        return sessions.list();
+    }
+
+    /** The open session, or 204 when there is none (the next card scanned starts one). */
+    @GetMapping("/sessions/current")
+    public ResponseEntity<ScanSessions.Session> currentSession() {
+        return sessions.current().map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    public record SessionBody(String name, Boolean ended) {}
+
+    /** Ends the open session, if any, and starts a new one (a blank name gets a date name). */
+    @PostMapping("/sessions")
+    public ScanSessions.Session startSession(@RequestBody(required = false) SessionBody b) {
+        return sessions.start(b == null ? null : b.name());
+    }
+
+    public record Deleted(int dropped) {}
+
+    /**
+     * Deletes a session; its cards still waiting to be added leave the list (photos are kept). {@code earlier} instead
+     * of an id: the waiting scans from before sessions.
+     */
+    @DeleteMapping("/sessions/{id}")
+    public Deleted deleteSession(@PathVariable String id) {
+        if ("earlier".equals(id)) return new Deleted(sessions.delete(null));
         try {
-            return live.capture(file.getBytes(), file.getContentType(), guide, sleeve, force);
-        } catch (IllegalArgumentException e) {
+            long n = Long.parseLong(id);
+            if (sessions.find(n).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            return new Deleted(sessions.delete(n));
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a session: " + id);
+        }
+    }
+
+    /** Rename it ({@code name}) and/or end it ({@code ended: true}). */
+    @PatchMapping("/sessions/{id}")
+    public ScanSessions.Session updateSession(@PathVariable long id, @RequestBody SessionBody b) throws Exception {
+        checked(() -> {
+            if (b.name() != null) sessions.rename(id, b.name());
+            if (Boolean.TRUE.equals(b.ended())) sessions.end(id);
+            return null;
+        });
+        return sessions.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    // ----- scanned cards waiting to be added to the collection -----
+
+    @GetMapping("/to-add")
+    public List<ScanImport.Entry> toAdd() {
+        return toAdd.list();
+    }
+
+    /**
+     * Adds {@code add} to the collection (one copy each) and takes {@code skip} and {@code remove} off the list. With
+     * {@code deck}, add and skip also go into that deck (deckId) or a new one (newName); {@code commanders} on the commander board.
+     */
+    public record AcceptBody(List<Long> add, List<Long> skip, List<Long> remove, ScanImport.DeckTarget deck) {}
+
+    @PostMapping("/to-add/accept")
+    public ScanImport.Outcome accept(@RequestBody AcceptBody b) {
+        try {
+            return toAdd.accept(orNone(b.add()), orNone(b.skip()), orNone(b.remove()), b.deck());
+        } catch (IllegalArgumentException | NoSuchElementException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
+    }
+
+    private static List<Long> orNone(List<Long> ids) {
+        return ids == null ? List.of() : ids;
+    }
+
+    /** Off the list without adding it (the photo is kept as test data). */
+    @PostMapping("/to-add/{id}/skip")
+    public ResponseEntity<Void> skip(@PathVariable long id) {
+        toAdd.skip(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/index")

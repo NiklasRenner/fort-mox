@@ -2,6 +2,7 @@ package dk.renner.vault.catalog;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -45,7 +46,7 @@ public final class Treatments {
     /** The foil treatment among Scryfall's promo_types ("silverfoil,scroll,boosterfun" → silverfoil), or null. */
     public static String foilTreatment(String promoTypes) {
         if (promoTypes == null) return null;
-        var types = java.util.Set.of(promoTypes.split(","));
+        var types = Set.of(promoTypes.split(","));
         return FOILS.keySet().stream().filter(types::contains).findFirst().orElse(null);
     }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CardSummary } from '../api/types'
-import { finishesOf, listingFor, samePrinting, tileFoilBadge } from './listings'
+import { finishesOf, listingFor, ownedFirst, samePrinting, tileFoilBadge } from './listings'
 
 const card = (idProduct: number, finish: string | null, printingId: string | null = 'p1') =>
   ({ idProduct, finish, printingId } as CardSummary)
@@ -20,6 +20,13 @@ describe('listingFor', () => {
   it('keeps a listing that sells every finish', () => {
     const all = card(3, null)
     expect(listingFor(all, [all, card(4, 'etched')], true).idProduct).toBe(3)
+  })
+})
+
+describe('ownedFirst', () => {
+  it('puts the printings you own first and keeps the order otherwise', () => {
+    const list = [card(1, null, 'a'), card(2, null, 'b'), card(3, null, 'c'), card(4, null, null)]
+    expect(ownedFirst(list, { c: 2, 'product:4': 1 }).map((c) => c.idProduct)).toEqual([3, 4, 1, 2])
   })
 })
 

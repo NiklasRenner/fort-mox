@@ -3,6 +3,7 @@ package dk.renner.vault.orders;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
+import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,7 +38,7 @@ class OrderCsvParserTest {
     void neverKeepsSellerAddress() {
         // ParsedOrder has no name/street/city fields on purpose; this guards against someone adding them.
         assertThat(ParsedOrder.class.getRecordComponents())
-                .extracting(java.lang.reflect.RecordComponent::getName)
+                .extracting(RecordComponent::getName)
                 .doesNotContain("name", "street", "city", "sellerName");
     }
 }

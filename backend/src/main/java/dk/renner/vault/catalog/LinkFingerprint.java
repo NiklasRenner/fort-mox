@@ -1,15 +1,13 @@
 package dk.renner.vault.catalog;
 
 import dk.renner.vault.catalog.linking.*;
+import dk.renner.vault.shared.Hashing;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -21,7 +19,7 @@ final class LinkFingerprint {
     /** The classes whose code decides the links; a changed rule changes their bytes. */
     private static final List<Class<?>> CODE = List.of(
             CardLinker.class, CardNames.class, Treatments.class, LinkMethod.class,
-            Products.class, ExpansionAnchors.class, NameMatching.class, SecondListings.class, SpecialPrintings.class,
+            Products.class, ExpansionAnchors.class, NameMatching.class, StrayIds.class, SecondListings.class, SpecialPrintings.class,
             Visibility.class, Finishes.class, SetRules.class, SetRules.Kind.class, SetRules.MatchOn.class);
 
     /**
@@ -45,15 +43,11 @@ final class LinkFingerprint {
     private LinkFingerprint() {}
 
     static String compute(JdbcClient jdbc) {
-        try {
-            MessageDigest sha = MessageDigest.getInstance("SHA-256");
-            sha.update(jdbc.sql(INPUTS).query(String.class).single().getBytes(StandardCharsets.UTF_8));
-            sha.update(SetRules.bytes());
-            for (Class<?> c : CODE) sha.update(classBytes(c));
-            return HexFormat.of().formatHex(sha.digest());
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        var sha = Hashing.sha256();
+        sha.update(jdbc.sql(INPUTS).query(String.class).single().getBytes(StandardCharsets.UTF_8));
+        sha.update(SetRules.bytes());
+        for (Class<?> c : CODE) sha.update(classBytes(c));
+        return Hashing.hex(sha);
     }
 
     private static byte[] classBytes(Class<?> c) {

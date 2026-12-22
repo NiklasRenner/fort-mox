@@ -1,7 +1,6 @@
 package dk.renner.vault.web;
 
 import dk.renner.vault.orders.OrderRepository;
-
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 

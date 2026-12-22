@@ -3,6 +3,7 @@ package dk.renner.vault.scans.recognition;
 import dk.renner.vault.config.VaultProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -15,10 +16,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * Fingerprints of Scryfall card images, one per printing, in {@code <data-dir>/scan-index/<model>.bin} and in memory.
@@ -38,7 +41,7 @@ public class EmbeddingIndex {
     private float[] vectors = new float[0];
     private boolean loaded;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public EmbeddingIndex(VaultProperties props) {
         this(props.dataDir().resolve("scan-index").resolve(ModelFiles.MODEL_VERSION + ".bin"));
     }
@@ -99,10 +102,10 @@ public class EmbeddingIndex {
         // brute force over ~100k rows: split across the cores, then merge each part's best
         int parts = Math.max(1, Math.min(Runtime.getRuntime().availableProcessors(), n / 5000));
         int per = (n + parts - 1) / parts;
-        return java.util.stream.IntStream.range(0, parts).parallel()
+        return IntStream.range(0, parts).parallel()
                 .mapToObj(p -> top(q, kk, p * per, Math.min(n, (p + 1) * per)))
                 .flatMap(List::stream)
-                .sorted(java.util.Comparator.comparingDouble(Hit::score).reversed())
+                .sorted(Comparator.comparingDouble(Hit::score).reversed())
                 .limit(kk)
                 .toList();
     }

@@ -1,0 +1,120 @@
+1 Caesar, Legion's Emperor (PIP) 529 *F*
+1 Anim Pakal, Thousandth Moon (LCI) 223
+1 Anointed Procession (AKH) 2
+1 Arcane Signet (PIP) 356
+1 Arid Mesa (MH2) 244
+1 Battlefield Forge (BRO) 297
+1 Bennie Bracks, Zoologist (NCC) 86
+1 Bitterblossom (UMA) 85
+1 Blood Crypt (RVR) 292
+1 Bloodletter of Aclazotz (LCI) 92
+1 Braids, Arisen Nightmare (GDY) 8 *F*
+1 Caves of Koilos (DMU) 378 *F*
+1 Chthonian Nightmare (MH3) 330
+1 City of Brass (2X2) 403
+1 City on Fire (PMOM) 135s *F*
+1 Command Tower (PIP) 259
+1 Damn (MH2) 449 *F*
+1 Deflecting Swat (CMM) 698 *F*
+1 Delney, Streetwise Lookout (MKM) 337 *F*
+1 Demonic Tutor (STA) 90 *E*
+1 Diabolic Intent (PLS) 42
+1 Dollmaker's Shop / Porcelain Gallery (DSK) 4
+1 Dolmen Gate (LRW) 256
+1 Elas il-Kor, Sadistic Pilgrim (DMU) 297 *F*
+1 Esper Sentinel (MH2) 12
+1 Exotic Orchard (PIP) 495
+1 Farewell (NEO) 365 *F*
+1 Fetid Heath (2XM) 316
+1 Flawless Maneuver (CMM) 692 *F*
+1 Flowering of the White Tree (LTR) 759 *F*
+1 General's Enforcer (PIP) 217
+1 Generous Gift (CMM) 624 *F*
+1 Goblin Bombardment (WOT) 43
+1 Godless Shrine (RVR) 401 *F*
+1 Guide of Souls (MH3) 448
+1 Haunted Ridge (MID) 282
+1 Illustrious Wanderglyph (LCC) 9
+1 Impact Tremors (WOT) 44
+1 Infernal Grasp (MID) 389 *F*
+1 Iroas, God of Victory (JOU) 150
+1 Isshin, Two Heavens as One (NEO) 328
+1 Jadar, Ghoulcaller of Nephalia (MID) 108
+1 Lightning Greaves (PIP) 233
+1 Lord Skitter, Sewer King (WOE) 97
+1 Lotho, Corrupt Shirriff (LTR) 370
+1 Loyal Apprentice (PIP) 190
+1 Luxury Suite (CLB) 355
+1 Marsh Flats (MH2) 248
+1 Mishra, Claimed by Gix (BRO) 216
+1 Mother of Runes (SLD) 473
+1 Mount Doom (LTR) 343 *F*
+3 Mountain (PIP) 323
+1 Myrel, Shield of Argive (BRO) 18 *F*
+1 Nomad Outpost (DMC) 222
+1 Ocelot Pride (MH3) 394
+1 Ophiomancer (CC2) 3
+1 Orzhov Signet (BRC) 154
+1 Phyrexian Tower (USG) 322
+3 Plains (PIP) 317
+1 Plumb the Forbidden (STX) 81 *F*
+1 Priest of Forgotten Gods (RNA) 83
+1 Purphoros, God of the Forge (CMM) 246
+1 Reliquary Tower (PLG20) 1 *F*
+1 Roaming Throne (LCI) 344
+1 Sacred Foundry (GRN) 254
+1 Savai Triome (IKO) 312
+1 Shadowspear (THB) 236
+1 Shattered Sanctum (VOW) 283
+1 Skrelv's Hive (ONE) 376
+1 Skullclamp (PIP) 238
+1 Smothering Tithe (2X2) 342
+1 Sol Ring (CMM) 703
+1 Song of Totentanz (WOE) 150 *F*
+1 Soul's Attendant (ROE) 44
+1 Spectator Seating (CMM) 664 *F*
+1 Stroke of Midnight (WOE) 375 *F*
+1 Sulfurous Springs (DMU) 381 *F*
+1 Sunbaked Canyon (MH1) 247
+1 Sundown Pass (PVOW) 266s *F*
+2 Swamp (PIP) 322
+1 Swords to Plowshares (STA) 73
+1 Talisman of Conviction (PIP) 243
+1 Talisman of Hierarchy (PIP) 247
+1 Trouble in Pairs (MKC) 15
+1 Urborg, Tomb of Yawgmoth (TSR) 287
+1 Urza's Saga (MH2) 259
+1 Vault of Champions (CMR) 360
+1 Vein Ripper (MKM) 110
+1 Wand of the Worldsoul (MOC) 107
+1 Warleader's Call (MKM) 242
+1 Warren Soultrader (MH3) 414
+
+SIDEBOARD:
+1 Adeline, Resplendent Cathar (MID) 312 *F*
+1 Agate Instigator (BLC) 21
+1 Ajani, Nacatl Pariah / Ajani, Nacatl Avenger (MH3) 442 *F*
+1 Basilisk Collar (PIP) 480
+1 Blood Artist (2X2) 352 *F*
+1 Body Count (NCC) 34
+1 Corpse Knight (MOC) 321
+1 Garna, Bloodfist of Keld (DMU) 200
+1 Gift of Immortality (THS) 14
+1 Grave Pact (CMD) 85
+1 Horn of Gondor (LTR) 240
+1 Kambal, Profiteering Mayor (OTJ) 353
+1 Kaya's Ghostform (WAR) 94
+1 Lagomos, Hand of Hatred (DMU) 304 *F*
+1 Legion Warboss (GRN) 109
+1 Martyr's Cause (ULG) 13
+1 Mayhem Devil (WAR) 204
+1 Mondrak, Glory Dominus (ONE) 299
+1 Morbid Opportunist (PIP) 186
+1 Orcish Bowmasters (LTR) 103
+1 Phyrexian Reclamation (ULG) 63
+1 Pitiless Plunderer (PIP) 187
+1 Queen Marchesa (CN2) 78
+1 Reconnaissance (EXO) 17
+1 Rumor Gatherer (SNC) 463 *F*
+1 Swiftfoot Boots (PIP) 242
+1 The Golden Throne (40K) 157

@@ -5,6 +5,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,26 +20,108 @@ public class ReferenceCards {
         this.jdbc = jdbc;
     }
 
-    /** What the scanner shows about a printing. {@code finishes} is Scryfall's list, e.g. "nonfoil,foil". */
+    /**
+     * What the scanner shows about a printing. {@code finishes} is Scryfall's list, e.g. "nonfoil,foil".
+     * {@code back}: this is the printing's back face (a double-faced card), and {@code imageNormal} is that face's
+     * picture; {@code id} is still the printing's. {@code flavorName}: the other name a crossover printing carries
+     * (Scryfall's flavor_name), or null.
+     */
     public record Card(String id, String oracleId, String name, String setCode, String setName, String collectorNumber,
-                       String imageNormal, String finishes) {}
+                       String imageNormal, String finishes, boolean back, String flavorName) {
+        public Card(String id, String oracleId, String name, String setCode, String setName, String collectorNumber,
+                    String imageNormal, String finishes) {
+            this(id, oracleId, name, setCode, setName, collectorNumber, imageNormal, finishes, false);
+        }
+
+        public Card(String id, String oracleId, String name, String setCode, String setName, String collectorNumber,
+                    String imageNormal, String finishes, boolean back) {
+            this(id, oracleId, name, setCode, setName, collectorNumber, imageNormal, finishes, back, null);
+        }
+
+        /** The card's id in the index: the printing id, or {@link #backKey} of it for a back face. */
+        public String key() {
+            return back ? backKey(id) : id;
+        }
+    }
+
+    /**
+     * The index id of a printing's back face: the printing id with its first dash turned into {@code ~} (the index
+     * file holds ids of exactly 36 characters). Only double-faced printings have a back face picture of their own
+     * (Scryfall's card_faces images, stored as image_back); the plain Magic card back is never indexed.
+     */
+    public static String backKey(String printingId) {
+        return printingId.substring(0, 8) + BACK_MARK + printingId.substring(9);
+    }
+
+    static final char BACK_MARK = '~';
+
+    static boolean isBack(String key) {
+        return key.length() > 8 && key.charAt(8) == BACK_MARK;
+    }
 
     /** Paper cards with a picture; tokens, emblems and art cards left out. */
     static final String SCANNABLE = """
             c.digital = 0 AND c.image_normal IS NOT NULL
             AND COALESCE(c.layout, '') NOT IN ('token', 'double_faced_token', 'emblem', 'art_series', 'vanguard')""";
 
+    /** The cards for these index ids (printing ids, or {@link #backKey}s), keyed by index id. */
     public Map<String, Card> find(Collection<String> ids) {
         var out = new LinkedHashMap<String, Card>();
         if (ids.isEmpty()) return out;
-        var list = List.copyOf(ids);
-        String marks = String.join(",", java.util.Collections.nCopies(list.size(), "?"));
+        var printings = ids.stream().map(ReferenceCards::printingOf).distinct().toList();
+        String marks = String.join(",", Collections.nCopies(printings.size(), "?"));
+        record Row(String id, String oracleId, String name, String setCode, String setName, String collectorNumber,
+                   String imageNormal, String imageBack, String finishes, String flavorName) {}
+        var rows = new HashMap<String, Row>();
         jdbc.sql("""
-                SELECT id, oracle_id, name, set_code, set_name, collector_number, image_normal, finishes
+                SELECT id, oracle_id, name, set_code, set_name, collector_number, image_normal, image_back, finishes,
+                       flavor_name
                   FROM scryfall_card WHERE id IN (%s)""".formatted(marks))
-                .params(list).query(Card.class).list()
-                .forEach(c -> out.put(c.id(), c));
+                .params(printings).query(Row.class).list()
+                .forEach(r -> rows.put(r.id(), r));
+        for (String key : ids) {
+            var r = rows.get(printingOf(key));
+            if (r == null) continue;
+            boolean back = isBack(key);
+            if (back && r.imageBack() == null) continue;
+            out.put(key, new Card(r.id(), r.oracleId(), r.name(), r.setCode(), r.setName(), r.collectorNumber(),
+                    back ? r.imageBack() : r.imageNormal(), r.finishes(), back, r.flavorName()));
+        }
         return out;
+    }
+
+    /** Every name a scannable card has ("A // B" for a double-faced one), crossover printings' other names included. */
+    public List<String> names() {
+        return jdbc.sql("""
+                SELECT c.name FROM scryfall_card c WHERE %1$s
+                UNION SELECT c.flavor_name FROM scryfall_card c WHERE c.flavor_name IS NOT NULL AND %1$s"""
+                .formatted(SCANNABLE)).query(String.class).list();
+    }
+
+    /**
+     * The printings with these names, at most {@code perName} of each (newest first), keyed by index id; a
+     * double-faced printing comes with its back face too.
+     */
+    public Map<String, Card> byNames(Collection<String> names, int perName) {
+        var keys = new ArrayList<String>();
+        record Row(String id, boolean twoFaced) {}
+        for (String name : names) {
+            jdbc.sql("""
+                    SELECT c.id, c.image_back IS NOT NULL AS two_faced FROM scryfall_card c
+                     WHERE (c.name = ? OR c.flavor_name = ?) AND %s
+                     ORDER BY c.released_at DESC, c.set_code, c.collector_number LIMIT ?"""
+                    .formatted(SCANNABLE))
+                    .params(name, name, perName).query(Row.class).list()
+                    .forEach(r -> {
+                        keys.add(r.id());
+                        if (r.twoFaced()) keys.add(backKey(r.id()));
+                    });
+        }
+        return find(keys);
+    }
+
+    static String printingOf(String key) {
+        return isBack(key) ? key.substring(0, 8) + '-' + key.substring(9) : key;
     }
 
     public record Todo(String id, String imageNormal) {}
@@ -47,18 +131,26 @@ public class ReferenceCards {
      * newest sets first. The caller skips the ones already in the index.
      */
     public List<Todo> indexOrder() {
+        // every front, and the back face of each double-faced printing right after its front
         return new ArrayList<>(jdbc.sql("""
-                SELECT c.id, c.image_normal
-                  FROM scryfall_card c
-                 WHERE %s
-                 ORDER BY c.id IN (SELECT COALESCE(p.printing_id, p.scryfall_id) FROM product p
+                SELECT CASE WHEN f.face = 0 THEN f.id ELSE substr(f.id, 1, 8) || '%2$s' || substr(f.id, 10) END AS id,
+                       f.image AS image_normal FROM (
+                    SELECT c.id, 0 AS face, c.image_normal AS image, c.released_at, c.set_code, c.collector_number
+                      FROM scryfall_card c WHERE %1$s
+                    UNION ALL
+                    SELECT c.id, 1, c.image_back, c.released_at, c.set_code, c.collector_number
+                      FROM scryfall_card c WHERE %1$s AND c.image_back IS NOT NULL
+                ) f
+                 ORDER BY f.id IN (SELECT COALESCE(p.printing_id, p.scryfall_id) FROM product p
                                     WHERE (p.id_product IN (SELECT id_product FROM collection_item)
                                            OR p.id_product IN (SELECT id_product FROM order_line))) DESC,
-                          c.released_at DESC, c.set_code, c.collector_number""".formatted(SCANNABLE))
+                          f.released_at DESC, f.set_code, f.collector_number, f.face""".formatted(SCANNABLE, BACK_MARK))
                 .query(Todo.class).list());
     }
 
+    /** Pictures to index: every scannable printing's front, plus the back face of the double-faced ones. */
     public int scannableCount() {
-        return jdbc.sql("SELECT COUNT(*) FROM scryfall_card c WHERE " + SCANNABLE).query(Integer.class).single();
+        return jdbc.sql("SELECT COUNT(*) + COUNT(c.image_back) FROM scryfall_card c WHERE " + SCANNABLE)
+                .query(Integer.class).single();
     }
 }

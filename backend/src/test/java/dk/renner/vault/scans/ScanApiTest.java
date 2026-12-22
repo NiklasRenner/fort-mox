@@ -1,15 +1,9 @@
 package dk.renner.vault.scans;
 
+import dk.renner.vault.AppTest;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Files;
@@ -21,21 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** The Scan page's API on a throwaway data folder: store, dedupe, label, list, serve, delete, and labels.jsonl. */
-@SpringBootTest
-@AutoConfigureMockMvc
-class ScanApiTest {
-
-    @TempDir
-    static Path dataDir;
-
-    @DynamicPropertySource
-    static void props(DynamicPropertyRegistry r) {
-        r.add("vault.data-dir", () -> dataDir.toString());
-        r.add("vault.inbox-dir", () -> dataDir.resolve("inbox").toString());
-        r.add("vault.auto-download", () -> "false");
-    }
-
-    @Autowired MockMvc mvc;
+class ScanApiTest extends AppTest {
     final JsonMapper json = JsonMapper.builder().build();
 
     static MockMultipartFile photo(String bytes, String type) {
@@ -111,6 +91,7 @@ class ScanApiTest {
                 .andExpect(jsonPath("$.photo.source").value("live"))
                 .andExpect(jsonPath("$.photo.guide").value("0.1,0.1,0.8,0.8"))
                 .andExpect(jsonPath("$.photo.confirmed").value(false))
+                .andExpect(jsonPath("$.photo.importState").value("pending")) // on the add-to-collection list
                 .andReturn().getResponse().getContentAsString();
         long id = json.readTree(body).get("photo").get("id").asLong();
 

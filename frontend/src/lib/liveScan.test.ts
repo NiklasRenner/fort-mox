@@ -50,6 +50,32 @@ describe('SteadyDetector', () => {
     expect(d.push(table(), 500)).toBe('capture')
   })
 
+  it('knows whether the card left the guide between two shots', () => {
+    const d = new SteadyDetector({ stillMs: 100 })
+    const shoot = (img: Uint8Array, t: number) => { d.push(img, t); d.push(img, t + 100); return d.push(img, t + 200) }
+    expect(shoot(card(), 0)).toBe('capture')
+    expect(d.cardSeen()).toBe(true) // the first card
+    // nudged a little: the picture changes enough for a new shot, but the card never left
+    const nudged = Uint8Array.from(card(), (v, i) => (i % 48 < 26 ? Math.min(255, v + 50) : v))
+    expect(shoot(nudged, 1000)).toBe('capture')
+    expect(d.cardSeen()).toBe(false)
+    // taken away (the table shows), then the next card
+    d.push(table(), 2000)
+    expect(shoot(card(3), 3000)).toBe('capture')
+    expect(d.cardSeen()).toBe(true)
+  })
+
+  it('in dim light, shoots the next card after a swap even when it looks much the same', () => {
+    const d = new SteadyDetector({ stillMs: 100 })
+    const dim = (swap: number) => Uint8Array.from(card(), (v, i) => 40 + v / 4 + (i % 48 < 24 ? swap * 25 : 0)) // dark room
+    const shoot = (img: Uint8Array, t: number) => { d.push(img, t); d.push(img, t + 100); return d.push(img, t + 200) }
+    expect(shoot(dim(0), 0)).toBe('capture')
+    expect(d.push(dim(0), 300)).toBe('waiting') // still the same card
+    // swapped: the picture moves (a lot, for how little contrast there is), but the next card looks much the same
+    expect(d.push(dim(1), 400)).not.toBe('waiting')
+    expect(shoot(dim(0), 500)).toBe('capture')
+  })
+
   it('starts over when the picture moves', () => {
     const d = new SteadyDetector({ stillMs: 300 })
     d.push(card(), 0)

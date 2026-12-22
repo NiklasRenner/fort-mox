@@ -1,4 +1,3 @@
-import { getCertificate } from '@vitejs/plugin-basic-ssl'
 import react from '@vitejs/plugin-react'
 import http from 'node:http'
 import https from 'node:https'
@@ -6,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { phoneCert } from './phoneCert.ts'
 
 // The backend is a separate app on :8080. In dev, /api is proxied there so the browser sees one origin.
 // host: true listens on every network interface, so a phone on the same Wi-Fi can open the Network address Vite
@@ -33,8 +33,9 @@ export default defineConfig({
 /**
  * A phone browser only gives a web page the live camera over https. Next to the normal http://localhost:5173 (which
  * the PC keeps using, without certificate warnings), this serves the same dev server on https://<PC's LAN IP>:5174
- * with a self-signed certificate, made once and kept in frontend/.cert. The phone shows a warning the first time;
- * accept it and the camera works. The certificate lasts a year; after that the warning comes once more.
+ * with a certificate from our own small CA (phoneCert.ts, kept in frontend/.cert). Install and trust the CA on the
+ * phone once (/fort-mox-ca.crt) and the address just works. Merely accepting the warning instead works for a minute
+ * or so on an iPhone, then requests start getting dropped.
  * VAULT_HTTPS_PORT picks another https port (falls back to 5174 if taken). VAULT_HTTP_PORT (off by default) adds an
  * http port that serves the PC itself and sends other devices on to https.
  */
@@ -58,12 +59,18 @@ function phonePorts(): Plugin {
       })
       const lanIps = () => Object.values(os.networkInterfaces()).flat()
         .filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a!.address)
+      const certs = phoneCert(path.resolve(import.meta.dirname, '.cert'), lanIps())
+      // The CA's certificate (public part only), to install on the phone: open http://<PC's LAN IP>:5173/fort-mox-ca.crt
+      // in Safari, then trust it (see the Live scanner page). After that the phone accepts the https address for good.
+      server.middlewares.use('/fort-mox-ca.crt', (_req, res) => {
+        res.setHeader('Content-Type', 'application/x-x509-ca-cert')
+        res.setHeader('Content-Disposition', 'attachment; filename="fort-mox-ca.crt"')
+        res.end(certs.caPem)
+      })
 
       server.httpServer?.once('listening', async () => {
         try {
-          const dir = path.resolve(import.meta.dirname, '.cert')
-          // basic-ssl's helper: makes a certificate (key and cert in one PEM) or reuses the saved one
-          const pem = await getCertificate(dir, 'fort-mox-dev', ['localhost'], 365)
+          const { pem } = certs // our own small CA + a certificate for this PC's addresses (see phoneCert.ts)
           const make = () => https.createServer({ key: pem, cert: pem }, server.middlewares)
           let secure = make()
           let port = httpsPort > 0 ? await listen(secure, httpsPort) : null

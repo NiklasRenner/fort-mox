@@ -3,7 +3,6 @@ package dk.renner.vault.catalog.linking;
 import dk.renner.vault.catalog.Treatments;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-
 /**
  * Special foils, etched foils and banned cards. Which sets the set-specific ones apply to comes from
  * linking-rules.yaml ({@link SetRules}).

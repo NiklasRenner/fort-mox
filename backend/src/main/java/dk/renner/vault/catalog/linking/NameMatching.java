@@ -19,7 +19,7 @@ public final class NameMatching {
      * shown with the art of a pricier variant (and vice versa).
      */
     static final String REGULAR_ART_FIRST = " " + """
-             image_normal IS NULL, digital, promo,
+            image_normal IS NULL, digital, promo,
             COALESCE(border_color, 'black') <> 'black',
             COALESCE(frame_effects, '') LIKE '%showcase%' OR COALESCE(frame_effects, '') LIKE '%extendedart%'
                 OR COALESCE(frame_effects, '') LIKE '%inverted%' OR COALESCE(frame_effects, '') LIKE '%etched%',
@@ -155,6 +155,5 @@ public final class NameMatching {
                 UPDATE product SET link_note = 'No Scryfall card has this name.'
                 WHERE link_method = 'NONE' AND is_mtg = 1""").update();
         jdbc.sql("DROP TABLE temp.best_by_name").update();
-        jdbc.sql("DROP TABLE temp.pend").update();
     }
 }

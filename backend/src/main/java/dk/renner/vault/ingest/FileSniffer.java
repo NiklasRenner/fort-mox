@@ -1,10 +1,11 @@
 package dk.renner.vault.ingest;
 
+import dk.renner.vault.shared.Inputs;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 /** Recognises a file by its content, not its name, so you can drop anything in without renaming. */
@@ -12,7 +13,7 @@ public final class FileSniffer {
     private FileSniffer() {}
 
     public static FileKind detect(Path file) {
-        try (InputStream in = dk.renner.vault.shared.Inputs.open(file)) {
+        try (InputStream in = Inputs.open(file)) {
             return detect(in.readNBytes(4096));
         } catch (IOException e) {
             throw new UncheckedIOException(e);

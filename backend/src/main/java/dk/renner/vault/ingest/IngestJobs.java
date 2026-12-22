@@ -1,18 +1,25 @@
 package dk.renner.vault.ingest;
 
+import dk.renner.vault.shared.Activity;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Runs ingests in the background, one file at a time (SQLite has a single writer anyway),
@@ -21,8 +28,8 @@ import java.util.concurrent.Executors;
 @Component
 public class IngestJobs {
     private final IngestService ingest;
-    private final dk.renner.vault.shared.Activity activity;
-    private final org.springframework.context.ApplicationEventPublisher events;
+    private final Activity activity;
+    private final ApplicationEventPublisher events;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ingest");
         t.setDaemon(true);
@@ -30,8 +37,8 @@ public class IngestJobs {
     });
     private final Map<String, Job> jobs = new ConcurrentHashMap<>();
 
-    public IngestJobs(IngestService ingest, org.springframework.context.ApplicationEventPublisher events,
-                      dk.renner.vault.shared.Activity activity) {
+    public IngestJobs(IngestService ingest, ApplicationEventPublisher events,
+                      Activity activity) {
         this.ingest = ingest;
         this.activity = activity;
         this.events = events;
@@ -51,7 +58,7 @@ public class IngestJobs {
         public final String id = UUID.randomUUID().toString();
         public final String startedAt = Instant.now().toString();
         /** Grows when the browser uploads a big selection in several requests (see {@link #append}). */
-        public final java.util.concurrent.atomic.AtomicInteger total = new java.util.concurrent.atomic.AtomicInteger();
+        public final AtomicInteger total = new AtomicInteger();
         public final List<ImportResult> results = Collections.synchronizedList(new ArrayList<>());
         public volatile String current;
         public volatile boolean done;
@@ -98,9 +105,9 @@ public class IngestJobs {
             } else if (item.moveToAfter() != null && result.status() != ImportResult.Status.FAILED) {
                 Files.createDirectories(item.moveToAfter());
                 Files.move(item.path(), item.moveToAfter().resolve(item.path().getFileName()),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        StandardCopyOption.REPLACE_EXISTING);
             }
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             // the import itself succeeded; a leftover temp/inbox file is harmless
         }
         return result;
@@ -119,10 +126,10 @@ public class IngestJobs {
      * Runs any database-heavy write on the ingest thread and waits for it, so big writes
      * (e.g. the Scryfall import) never compete with file imports for SQLite's single write lock.
      */
-    public <T> T exclusive(java.util.concurrent.Callable<T> work) {
+    public <T> T exclusive(Callable<T> work) {
         try {
             return worker.submit(work).get();
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             if (e.getCause() instanceof RuntimeException re) throw re;
             throw new IllegalStateException(e.getCause());
         } catch (InterruptedException e) {

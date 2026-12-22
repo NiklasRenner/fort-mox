@@ -24,8 +24,8 @@ describe('format', () => {
   })
 
   it('classifies direction', () => {
-    expect(trendClass(3)).toBe('up')
-    expect(trendClass(-3)).toBe('down')
+    expect(trendClass(3)).toBe('gain')
+    expect(trendClass(-3)).toBe('loss')
     expect(trendClass(0)).toBe('flat')
   })
 })

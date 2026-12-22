@@ -4,9 +4,11 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Era, Mover } from '../api/types'
 import CardImage from '../components/CardImage'
+import Change from '../components/Change'
 import { ErrorBox, Loading } from '../components/Loading'
-import { date, money, pct } from '../lib/format'
-import { Badge, PageHeader, Panel, Segmented } from '../components/ui'
+import { date, money } from '../lib/format'
+import PageArt from '../components/PageArt'
+import { PageHeader, Panel, Segmented } from '../components/ui'
 
 const THRESHOLDS = [100, 500, 2000, 5000]
 
@@ -21,6 +23,7 @@ export default function MarketPage() {
 
   return (
     <div className="stack">
+      <PageArt src={movers.data?.risers[0]?.card.imageArtCrop} />
       <PageHeader title="Market movers"
                   subtitle={movers.data?.from ? <>Card value {date(movers.data.from)} → {date(movers.data.to)} (the higher of trend and low, like your collection)</> : 'Biggest value changes over the last week.'}
                   actions={<>
@@ -62,7 +65,7 @@ function MoverList({ title, items }: { title: string; items: Mover[] }) {
                 <div>{money(m.toCents)}</div>
                 <div className="muted small">from {money(m.fromCents)}</div>
               </div>
-              <Badge tone={m.changePct >= 0 ? 'up' : 'down'}>{pct(m.changePct, 0)}</Badge>
+              <Change value={m.changePct} digits={0} />
             </Link>
           </li>
         ))}

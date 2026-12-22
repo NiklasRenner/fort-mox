@@ -28,26 +28,16 @@ public class CardEmbedder implements AutoCloseable {
 
     private final ModelFiles files;
     private volatile OrtSession session;
-    private OrtEnvironment env;
 
     public CardEmbedder(ModelFiles files) {
         this.files = files;
-    }
-
-    public boolean ready() {
-        return session != null || files.present(ModelFiles.Model.EMBEDDING);
     }
 
     private OrtSession session() throws IOException, InterruptedException, OrtException {
         if (session == null) {
             synchronized (this) {
                 if (session == null) {
-                    var path = files.ensure(ModelFiles.Model.EMBEDDING);
-                    env = OrtEnvironment.getEnvironment();
-                    var opts = new OrtSession.SessionOptions();
-                    // leave the PC usable while the index builds
-                    opts.setIntraOpNumThreads(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
-                    session = env.createSession(path.toString(), opts);
+                    session = Onnx.open(files.ensure(ModelFiles.Model.EMBEDDING));
                 }
             }
         }
@@ -64,7 +54,7 @@ public class CardEmbedder implements AutoCloseable {
             FloatBuffer input = FloatBuffer.allocate(n * 3 * H * W);
             for (Mat bgr : bgrImages) put(bgr, input);
             input.rewind();
-            try (var tensor = OnnxTensor.createTensor(env, input, new long[]{n, 3, H, W});
+            try (var tensor = OnnxTensor.createTensor(OrtEnvironment.getEnvironment(), input, new long[]{n, 3, H, W});
                  var result = s.run(Map.of("input", tensor))) {
                 float[][] out = (float[][]) result.get(0).getValue();
                 for (float[] v : out) normalise(v);

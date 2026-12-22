@@ -5,7 +5,6 @@ import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
 import org.opencv.core.Mat;
-import org.opencv.core.MatOfPoint2f;
 import org.opencv.core.Point;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
@@ -39,7 +38,6 @@ public class CardCorners implements AutoCloseable {
 
     private final ModelFiles files;
     private volatile OrtSession session;
-    private OrtEnvironment env;
 
     public CardCorners(ModelFiles files) {
         this.files = files;
@@ -49,11 +47,7 @@ public class CardCorners implements AutoCloseable {
         if (session == null) {
             synchronized (this) {
                 if (session == null) {
-                    var path = files.ensure(ModelFiles.Model.CORNERS);
-                    env = OrtEnvironment.getEnvironment();
-                    var opts = new OrtSession.SessionOptions();
-                    opts.setIntraOpNumThreads(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
-                    session = env.createSession(path.toString(), opts);
+                    session = Onnx.open(files.ensure(ModelFiles.Model.CORNERS));
                 }
             }
         }
@@ -74,13 +68,13 @@ public class CardCorners implements AutoCloseable {
             for (int c = 0; c < 3; c++) in.put(c * plane + i, (px[i * 3 + (2 - c)] & 0xff) / 255f);
         try {
             var s = session();
-            try (var t = OnnxTensor.createTensor(env, in, new long[]{1, 3, SIDE, SIDE});
+            try (var t = OnnxTensor.createTensor(OrtEnvironment.getEnvironment(), in, new long[]{1, 3, SIDE, SIDE});
                  var r = s.run(Map.of("image", t))) {
                 float[] scores = ((float[][]) r.get(0).getValue())[0];
                 float[][][] kps = ((float[][][][]) r.get(2).getValue())[0];
+                if (scores.length == 0) return null;
                 int best = 0;
                 for (int i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
-                if (scores.length == 0) return null;
                 var out = new Point[4];
                 for (int k = 0; k < 4; k++) out[k] = new Point(kps[best][k][0] * bgr.width(), kps[best][k][1] * bgr.height());
                 return new Found(scores[best], out);
@@ -99,12 +93,7 @@ public class CardCorners implements AutoCloseable {
             if (p.y - p.x < tr.y - tr.x) tr = p;
             if (p.y - p.x > bl.y - bl.x) bl = p;
         }
-        var m = Imgproc.getPerspectiveTransform(new MatOfPoint2f(tl, tr, br, bl),
-                new MatOfPoint2f(new Point(0, 0), new Point(CardEmbedder.W, 0), new Point(CardEmbedder.W, CardEmbedder.H),
-                        new Point(0, CardEmbedder.H)));
-        Mat out = new Mat();
-        Imgproc.warpPerspective(bgr, out, m, new Size(CardEmbedder.W, CardEmbedder.H));
-        return out;
+        return OpenCv.flatten(bgr, CardEmbedder.W, CardEmbedder.H, tl, tr, br, bl);
     }
 
     @Override

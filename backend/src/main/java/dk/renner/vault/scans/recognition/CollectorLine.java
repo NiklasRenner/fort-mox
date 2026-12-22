@@ -3,7 +3,6 @@ package dk.renner.vault.scans.recognition;
 import org.opencv.core.Core;
 import org.opencv.core.CvType;
 import org.opencv.core.Mat;
-import org.opencv.core.MatOfPoint2f;
 import org.opencv.core.Point;
 import org.opencv.core.Rect;
 import org.opencv.core.Size;
@@ -32,13 +31,7 @@ final class CollectorLine {
 
     /** The photo flattened to the reference size, from the card's corners in the frame (pixels; TL, TR, BR, BL). */
     static Mat flatten(Mat frame, Point[] corners) {
-        var src = new MatOfPoint2f(corners);
-        var dst = new MatOfPoint2f(new Point(0, 0), new Point(SiftVerifier.REF_W, 0),
-                new Point(SiftVerifier.REF_W, SiftVerifier.REF_H), new Point(0, SiftVerifier.REF_H));
-        Mat m = Imgproc.getPerspectiveTransform(src, dst);
-        Mat out = new Mat();
-        Imgproc.warpPerspective(frame, out, m, new Size(SiftVerifier.REF_W, SiftVerifier.REF_H), Imgproc.INTER_LINEAR);
-        return out;
+        return OpenCv.flatten(frame, SiftVerifier.REF_W, SiftVerifier.REF_H, corners);
     }
 
     /** Similarity (about -1..1) of the flattened photo's collector corner to each reference image's, in order. */

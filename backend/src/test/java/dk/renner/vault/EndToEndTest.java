@@ -1,25 +1,27 @@
 package dk.renner.vault;
 
+import com.jayway.jsonpath.JsonPath;
 import dk.renner.vault.catalog.CardLinker;
 import dk.renner.vault.catalog.ScryfallSync;
+import dk.renner.vault.catalog.ScryfallTags;
 import dk.renner.vault.ingest.ImportResult;
 import dk.renner.vault.ingest.ImportResult.Status;
 import dk.renner.vault.ingest.IngestService;
+import dk.renner.vault.prices.CurrentPrices;
+import dk.renner.vault.prices.PriceGuideReader;
+import dk.renner.vault.prices.PriceRepository;
+import dk.renner.vault.sync.UserDataSnapshot;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
 
-import java.net.URISyntaxException;
-import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -32,36 +34,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * link Scryfall data, add orders to the collection, and read everything back through the REST API.
  * Tests run in order and share one database.
  */
-@SpringBootTest
-@AutoConfigureMockMvc
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-class EndToEndTest {
-
-    @TempDir
-    static Path dataDir;
-
-    @DynamicPropertySource
-    static void props(DynamicPropertyRegistry r) {
-        r.add("vault.data-dir", () -> dataDir.toString());
-        r.add("vault.inbox-dir", () -> dataDir.resolve("inbox").toString());
-        r.add("vault.auto-download", () -> "false");
-    }
-
+class EndToEndTest extends AppTest {
     @Autowired IngestService ingest;
     @Autowired ScryfallSync scryfall;
     @Autowired CardLinker linker;
-    @Autowired dk.renner.vault.prices.PriceRepository priceRepository;
-    @Autowired dk.renner.vault.prices.CurrentPrices currentPrices;
-    @Autowired MockMvc mvc;
-    @Autowired dk.renner.vault.sync.UserDataSnapshot snapshot;
-
-    static Path fixture(String name) {
-        try {
-            return Path.of(EndToEndTest.class.getResource("/fixtures/" + name).toURI());
-        } catch (URISyntaxException e) {
-            throw new IllegalStateException(e);
-        }
-    }
+    @Autowired PriceRepository priceRepository;
+    @Autowired CurrentPrices currentPrices;
+    @Autowired UserDataSnapshot snapshot;
 
     ImportResult importFixture(String name) {
         return ingest.ingest(fixture(name), name);
@@ -154,19 +134,122 @@ class EndToEndTest {
     @Order(7)
     void searchFindsMtgOnlyAndCollapsesPrintings() throws Exception {
         mvc.perform(get("/api/cards/search").param("q", "bolt"))
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].setName").value("Test Set Two")); // newest printing represents the card
+                .andExpect(jsonPath("$.cards", hasSize(1)))
+                .andExpect(jsonPath("$.cards[0].setName").value("Test Set Two")); // newest printing represents the card
         mvc.perform(get("/api/cards/search").param("q", "bolt").param("unique", "false"))
-                .andExpect(jsonPath("$", hasSize(3))); // the Art Series product is hidden
-        mvc.perform(get("/api/cards/search").param("q", "art series")).andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.cards", hasSize(3))); // the Art Series product is hidden
+        // the count is of the same rows, without the page limit
+        mvc.perform(get("/api/cards/search").param("q", "bolt")).andExpect(jsonPath("$.count").value(1));
+        mvc.perform(get("/api/cards/search").param("q", "bolt").param("unique", "false")).andExpect(jsonPath("$.count").value(3));
+        mvc.perform(get("/api/cards/search").param("q", "x:1")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/cards/search").param("q", "art series")).andExpect(jsonPath("$.cards", hasSize(0)));
 
         // Price sorts: the cheapest priced printing represents the card, and unpriced printings are left out
         mvc.perform(get("/api/cards/search").param("q", "bolt").param("sort", "PRICE_DESC"))
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].idProduct").value(5001));
+                .andExpect(jsonPath("$.cards", hasSize(1)))
+                .andExpect(jsonPath("$.cards[0].idProduct").value(5001));
         mvc.perform(get("/api/cards/search").param("q", "bolt").param("sort", "PRICE_ASC").param("unique", "false"))
-                .andExpect(jsonPath("$", hasSize(1)));
-        mvc.perform(get("/api/cards/search").param("q", "ditto")).andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.cards", hasSize(1)));
+        mvc.perform(get("/api/cards/search").param("q", "ditto")).andExpect(jsonPath("$.cards", hasSize(0)));
+    }
+
+    @Test
+    @Order(71)
+    void searchUnderstandsTheQueryLanguage() throws Exception {
+        // bolt: instant, {R}, mv 1, common, sets tst/ts2/ppr. narwhal: creature, blue (from its face), mv 4, rare, set old.
+        mvc.perform(get("/api/cards/search").param("q", "t:instant")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "t:creature")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "!t:creature t:instant")).andExpect(jsonPath("$.cards", hasSize(1)));
+        mvc.perform(get("/api/cards/search").param("q", "d:\"3 damage\"")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "d:\"first strike\"")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "m:1")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "m>=2")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "c:u")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "c<=r")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "c:m")).andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "r:r")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "i:ur").param("sort", "NAME"))
+                .andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt", "Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "i:wub")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "i:g")).andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt s:ts2").param("unique", "false"))
+                .andExpect(jsonPath("$.cards", hasSize(1))).andExpect(jsonPath("$.cards[0].idProduct").value(5004));
+        mvc.perform(get("/api/cards/search").param("q", "s:\"test set two\"").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", contains(5004)));
+        mvc.perform(get("/api/cards/search").param("q", "n:bolt c:r m<2")).andExpect(jsonPath("$.cards", hasSize(1)));
+        mvc.perform(get("/api/cards/search").param("q", "m:2-4")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "m:-1")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        // bolt 5001 (1993) is valued 2.00; the other bolts have no price
+        mvc.perform(get("/api/cards/search").param("q", "bolt p:1.5-").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", contains(5001)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt p:-1.5")).andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt y:1993").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", contains(5001)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt y:2000-").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", not(hasItem(5001))));
+        // runs after the orders went into the collection: bolt 5001 is owned
+        mvc.perform(get("/api/cards/search").param("q", "bolt o:y").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", contains(5001)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt o:n").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", not(hasItem(5001))));
+        mvc.perform(get("/api/cards/search").param("q", "bolt o:a").param("unique", "false")).andExpect(jsonPath("$.cards", hasSize(3)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt is:owned").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", contains(5001)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt own>=1").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", contains(5001)));
+        mvc.perform(get("/api/cards/owned-matches").param("q", "bolt")).andExpect(jsonPath("$.ids", contains(5001)))
+                .andExpect(jsonPath("$.preferred", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt").param("unique", "false").param("sort", "SET"))
+                .andExpect(jsonPath("$.cards", hasSize(3)));
+        mvc.perform(get("/api/cards/owned-matches").param("q", "bolt y:2000-")).andExpect(jsonPath("$.ids", not(hasItem(5001))));
+        mvc.perform(get("/api/cards/owned-matches").param("q", "f:nope")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/cards/search").param("q", "bolt own:0").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", not(hasItem(5001))));
+        mvc.perform(get("/api/cards/search").param("q", "o:\"3 damage\"")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "t:instant or t:creature")).andExpect(jsonPath("$.cards", hasSize(2)));
+        mvc.perform(get("/api/cards/search").param("q", "(bolt | narwhal) & !t:creature"))
+                .andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "!(t:instant or t:creature) (bolt or narwhal)")).andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "x:draw")
+                ).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Unknown filter")));
+    }
+
+    @Autowired ScryfallTags tags;
+
+    @Test
+    @Order(72)
+    void searchAndCardPageUseCardTags() throws Exception {
+        String bolt = jdbc.sql("SELECT oracle_id FROM product WHERE name = 'Lightning Bolt' LIMIT 1").query(String.class).single();
+        String narwhal = jdbc.sql("SELECT oracle_id FROM product WHERE name = 'Narwhal' LIMIT 1").query(String.class).single();
+        tags.store(Map.of("removal", Set.of(bolt), "burn", Set.of(bolt),
+                "draw", Set.of(narwhal)));
+        mvc.perform(get("/api/cards/search").param("q", "otag:removal")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "otag:draw or tag:burn")).andExpect(jsonPath("$.cards", hasSize(2)));
+        mvc.perform(get("/api/cards/search").param("q", "!otag:removal narwhal")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "otag:ramp")).andExpect(jsonPath("$.cards", hasSize(0)));
+        Integer boltId = jdbc.sql("SELECT id_product FROM product WHERE name = 'Lightning Bolt' LIMIT 1").query(Integer.class).single();
+        // in the order of card-tags.txt
+        mvc.perform(get("/api/cards/" + boltId)).andExpect(jsonPath("$.tags", contains("removal", "burn")));
+        mvc.perform(get("/api/cards/tags")).andExpect(jsonPath("$[0].name").value("removal"))
+                .andExpect(jsonPath("$[0].cards").value(1));
+        tags.store(Map.of());
+    }
+
+    @Test
+    @Order(73)
+    void searchFiltersByFormatAndGameChangers() throws Exception {
+        // fixture: bolt legal in modern/legacy/vintage/commander/pauper; narwhal a game changer, banned in legacy,
+        // restricted in vintage, not legal in modern
+        mvc.perform(get("/api/cards/search").param("q", "legal:modern")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "l:edh")).andExpect(jsonPath("$.cards", hasSize(2)));
+        mvc.perform(get("/api/cards/search").param("q", "l:vintage")).andExpect(jsonPath("$.cards", hasSize(2)));
+        mvc.perform(get("/api/cards/search").param("q", "banned:legacy")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "restricted:vintage")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "is:gamechanger")).andExpect(jsonPath("$.cards[*].name", contains("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "l:edh !is:gc")).andExpect(jsonPath("$.cards[*].name", contains("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "l:historic")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Unknown format")));
     }
 
     @Test
@@ -187,26 +270,26 @@ class EndToEndTest {
     @Test
     @Order(81)
     void searchFiltersByOwnedRarityPriceAndRelease() throws Exception {
-        mvc.perform(get("/api/cards/search").param("q", "bolt").param("unique", "false").param("owned", "OWNED"))
-                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].idProduct").value(5001));
-        mvc.perform(get("/api/cards/search").param("q", "bolt").param("unique", "false").param("owned", "UNOWNED"))
-                .andExpect(jsonPath("$", hasSize(2)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt is:owned").param("unique", "false"))
+                .andExpect(jsonPath("$.cards", hasSize(1))).andExpect(jsonPath("$.cards[0].idProduct").value(5001));
+        mvc.perform(get("/api/cards/search").param("q", "bolt !is:owned").param("unique", "false"))
+                .andExpect(jsonPath("$.cards", hasSize(2)));
         // owned + one per card: the card is shown by the printing you own, not its newest one
-        mvc.perform(get("/api/cards/search").param("q", "bolt").param("owned", "OWNED"))
-                .andExpect(jsonPath("$[0].idProduct").value(5001));
-        mvc.perform(get("/api/cards/search").param("q", "bolt").param("rarity", "rare,mythic"))
-                .andExpect(jsonPath("$", hasSize(0)));
-        mvc.perform(get("/api/cards/search").param("q", "bolt").param("rarity", "common").param("unique", "false"))
-                .andExpect(jsonPath("$[*].idProduct", hasItems(5001, 5004)));
-        mvc.perform(get("/api/cards/search").param("q", "bolt").param("unique", "false").param("minPrice", "150"))
-                .andExpect(jsonPath("$", hasSize(1)));
-        mvc.perform(get("/api/cards/search").param("q", "bolt").param("unique", "false").param("maxPrice", "150"))
-                .andExpect(jsonPath("$", hasSize(0)));
-        mvc.perform(get("/api/cards/search").param("q", "bolt").param("unique", "false").param("releasedTo", "2000-01-01"))
-                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].idProduct").value(5001));
+        mvc.perform(get("/api/cards/search").param("q", "bolt is:owned"))
+                .andExpect(jsonPath("$.cards[0].idProduct").value(5001));
+        mvc.perform(get("/api/cards/search").param("q", "bolt (r:rare or r:mythic)"))
+                .andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt r:common").param("unique", "false"))
+                .andExpect(jsonPath("$.cards[*].idProduct", hasItems(5001, 5004)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt p:1.5-").param("unique", "false"))
+                .andExpect(jsonPath("$.cards", hasSize(1)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt p:-1.5").param("unique", "false"))
+                .andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "bolt y:-1999").param("unique", "false"))
+                .andExpect(jsonPath("$.cards", hasSize(1))).andExpect(jsonPath("$.cards[0].idProduct").value(5001));
         // filters work without a name too
-        mvc.perform(get("/api/cards/search").param("owned", "OWNED").param("unique", "false"))
-                .andExpect(jsonPath("$", hasSize(3)));
+        mvc.perform(get("/api/cards/search").param("q", "is:owned").param("unique", "false"))
+                .andExpect(jsonPath("$.cards", hasSize(3)));
     }
 
     @Test
@@ -247,6 +330,22 @@ class EndToEndTest {
 
     @Test
     @Order(9)
+    void cardDetailHasLegalityAndOwnedPrintings() throws Exception {
+        // a copy of the other Lightning Bolt printing shows up on 5001's page, keyed by its Scryfall printing
+        String body = mvc.perform(post("/api/collection/items").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idProduct\":5004,\"quantity\":2,\"foil\":false}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id = Long.parseLong(body.replaceAll("\\D", ""));
+        mvc.perform(get("/api/cards/5001"))
+                .andExpect(jsonPath("$.details.legalities").value(containsString("\"modern\":\"legal\"")))
+                .andExpect(jsonPath("$.details.gameChanger").value(0))
+                .andExpect(jsonPath("$.details.stats").value(nullValue()))
+                .andExpect(jsonPath("$.ownedPrintings['aaaaaaaa-0000-0000-0000-000000000004']").value(2));
+        mvc.perform(delete("/api/collection/items/" + id)).andExpect(status().isNoContent());
+    }
+
+    @Test
+    @Order(9)
     void cardValueIsTheHigherOfTrendAndLow() throws Exception {
         // a spike: the cheapest copy (low 7.50) is already above the lagging trend (6.00)
         jdbc.sql("UPDATE price_point SET low = 750 WHERE id_product = 5003 AND guide_date = '2026-07-05'").update();
@@ -260,6 +359,12 @@ class EndToEndTest {
         jdbc.sql("UPDATE price_point SET low = 200 WHERE id_product = 5003 AND guide_date = '2026-07-05'").update();
         currentPrices.refresh();
         mvc.perform(get("/api/cards/5003")).andExpect(jsonPath("$.card.value").value(600));
+        // a lone seller listing the only copies at a silly price (low over 10x the trend) is ignored
+        jdbc.sql("UPDATE price_point SET low = 99999 WHERE id_product = 5003 AND guide_date = '2026-07-05'").update();
+        currentPrices.refresh();
+        mvc.perform(get("/api/cards/5003")).andExpect(jsonPath("$.card.value").value(600));
+        jdbc.sql("UPDATE price_point SET low = 200 WHERE id_product = 5003 AND guide_date = '2026-07-05'").update();
+        currentPrices.refresh();
 
         // no trend: a lone low can be a placeholder listing (pre-release cards at 100,000 EUR), so it is no value
         jdbc.sql("UPDATE price_point SET trend = NULL, low = 10000000 WHERE id_product = 5003 AND guide_date = '2026-07-05'").update();
@@ -318,7 +423,7 @@ class EndToEndTest {
         assertThat(files.get("orders.jsonl")).contains("\"orderId\":\"1000000002\"").doesNotContain("Other Street");
 
         // Restoring an empty backup clears orders, collection and the order-file records...
-        snapshot.restore(java.util.Map.of());
+        snapshot.restore(Map.of());
         mvc.perform(get("/api/collection/summary")).andExpect(jsonPath("$.cards").value(0));
         // ...so the same order file can be imported again
         assertThat(importFixture("orders-a.csv").status()).isEqualTo(Status.IMPORTED);
@@ -326,6 +431,20 @@ class EndToEndTest {
         snapshot.restore(files);
         assertThat(snapshot.export()).isEqualTo(files);
         mvc.perform(get("/api/collection/summary")).andExpect(jsonPath("$.cards").value(4));
+
+        // A backup from before every copy had a condition and date: a missing condition becomes EX, a missing
+        // date the day the copy was added, or today when that is unknown too
+        var older = new java.util.HashMap<>(files);
+        older.put("collection.jsonl", """
+                {"idProduct":5001,"quantity":1,"foil":0,"condition":null,"acquiredOn":null,"note":"Scanned","addedAt":"2026-12-18T12:30:58Z"}
+                {"idProduct":5002,"quantity":1,"foil":0,"addedAt":"unknown"}
+                {"idProduct":5003,"quantity":1,"foil":0,"condition":"","acquiredOn":"2026-02-03","addedAt":"2026-12-18T01:30:58Z"}
+                """);
+        snapshot.restore(older);
+        assertThat(jdbc.sql("SELECT condition || ' ' || acquired_on FROM collection_item ORDER BY id").query(String.class).list())
+                .containsExactly("EX 2026-12-18", "EX " + LocalDate.now(), "EX 2026-02-03");
+        snapshot.restore(files);
+        assertThat(snapshot.export()).isEqualTo(files);
     }
 
     @Test
@@ -338,7 +457,7 @@ class EndToEndTest {
                 .andExpect(jsonPath("$.order.statusNote").value("fake cards"))
                 .andExpect(jsonPath("$.lines[0].inCollection").value(1));
         mvc.perform(get("/api/collection/summary")).andExpect(jsonPath("$.cards").value(3));
-        mvc.perform(get("/api/cards/search").param("q", "narwhal").param("owned", "OWNED")).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "narwhal is:owned")).andExpect(jsonPath("$.cards", hasSize(0)));
         mvc.perform(get("/api/cards/5003")).andExpect(jsonPath("$.owned", hasSize(0)))
                 .andExpect(jsonPath("$.purchases[0].orderStatus").value("REFUNDED"));
         assertThat(snapshot.export().get("orders.jsonl")).contains("\"status\":\"REFUNDED\"");
@@ -353,6 +472,9 @@ class EndToEndTest {
     @Test
     @Order(14)
     void pinnedPrintingsOverrideTheLinkerAndAreBackedUp() throws Exception {
+        // Start without pins: migration V28 ships two real ones (4th Edition FBB Forests) that aren't in the fixtures
+        jdbc.sql("DELETE FROM link_override").update();
+        linker.rebuild();
         // 5006 has no Cardmarket id on Scryfall and its expansion has no anchor: borrowed art by name
         mvc.perform(get("/api/cards/5006"))
                 .andExpect(jsonPath("$.card.linkMethod").value("NAME_ONLY"))
@@ -384,7 +506,6 @@ class EndToEndTest {
         mvc.perform(delete("/api/cards/5006/link"));
     }
 
-    @Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     @Test
     @Order(15)
@@ -448,9 +569,9 @@ class EndToEndTest {
                 .andExpect(jsonPath("$.card.imageNormal").doesNotExist())
                 .andExpect(jsonPath("$.details.scryfallUri").doesNotExist());
         // Tokens and things that aren't cards are hidden from search
-        mvc.perform(get("/api/cards/search").param("q", "token").param("unique", "false")).andExpect(jsonPath("$", hasSize(0)));
-        mvc.perform(get("/api/cards/search").param("q", "online code").param("unique", "false")).andExpect(jsonPath("$", hasSize(0)));
-        mvc.perform(get("/api/cards/search").param("q", "crusade")).andExpect(jsonPath("$", hasSize(1)));
+        mvc.perform(get("/api/cards/search").param("q", "token").param("unique", "false")).andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "online code").param("unique", "false")).andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/search").param("q", "crusade")).andExpect(jsonPath("$.cards", hasSize(1)));
 
         jdbc.sql("DELETE FROM scryfall_card WHERE id = 'bbbbbbbb-0000-0000-0000-000000000001'").update();
         jdbc.sql("DELETE FROM cm_product WHERE id_product IN (5101, 5102, 5103)").update();
@@ -484,7 +605,7 @@ class EndToEndTest {
                 .andExpect(jsonPath("$.listings[1].finish").value("foil"));
         // ... and search shows that printing once, by Scryfall's own listing
         mvc.perform(get("/api/cards/search").param("q", "lightning bolt").param("unique", "false"))
-                .andExpect(jsonPath("$[?(@.collectorNumber == '101')].idProduct", contains(5001)));
+                .andExpect(jsonPath("$.cards[?(@.collectorNumber == '101')].idProduct", contains(5001)));
 
         jdbc.sql("DELETE FROM price_point WHERE id_product = 5008").update();
         jdbc.sql("DELETE FROM cm_product WHERE id_product = 5008").update();
@@ -568,21 +689,219 @@ class EndToEndTest {
     void onlyNewCardDataMakesTheLinksStale() throws Exception {
         linker.rebuild();
         // a new price guide that only moves prices: no re-link
-        var day = java.time.LocalDate.parse("2026-07-09");
-        priceRepository.insertPoints(day, java.util.List.of(new dk.renner.vault.prices.PriceGuideReader.Row(
+        var day = LocalDate.parse("2026-07-09");
+        priceRepository.insertPoints(day, List.of(new PriceGuideReader.Row(
                 5003, 100L, 900L, null, null, null, null, null, null, null, null, null, null)));
         assertThat(linker.upToDate()).isTrue();
         // another copy of a card you already own: no re-link
-        jdbc.sql("INSERT INTO collection_item (id_product, quantity, foil, added_at) VALUES (5003, 1, 0, 'now')").update();
+        jdbc.sql("INSERT INTO collection_item (id_product, quantity, foil, condition, acquired_on, added_at) VALUES (5003, 1, 0, 'NM', '2026-07-09', 'now')").update();
         assertThat(linker.upToDate()).isTrue();
         jdbc.sql("DELETE FROM collection_item WHERE added_at = 'now'").update();
         // a product's first price is evidence the rules use (new listings, special foils, split listings): re-link
-        priceRepository.insertPoints(day, java.util.List.of(new dk.renner.vault.prices.PriceGuideReader.Row(
+        priceRepository.insertPoints(day, List.of(new PriceGuideReader.Row(
                 5999, null, null, null, null, null, null, 100L, 1500L, null, null, null, null)));
         assertThat(linker.upToDate()).isFalse();
 
         jdbc.sql("DELETE FROM price_point WHERE guide_date = '2026-07-09'").update();
         priceRepository.rebuildEvidence();
+        linker.rebuild();
+    }
+
+    @Test
+    @Order(30)
+    void decksImportMoxfieldTextAndExportItBack() throws Exception {
+        // a commander for the test deck (the shared Scryfall fixture has no legendary creature)
+        jdbc.sql("""
+                INSERT INTO scryfall_card (id, oracle_id, name, set_code, set_name, collector_number, released_at,
+                    mana_cost, type_line, oracle_text, finishes, promo, full_art, cmc, color_identity, legalities, layout)
+                VALUES ('dddddddd-0000-0000-0000-000000000001', 'oooooooo-0000-0000-0000-0000000000dd', 'Test Commander',
+                    'tst', 'Test Set', '900', '2020-01-01', '{2}{R}', 'Legendary Creature — Goblin', 'Haste', 'nonfoil',
+                    0, 0, 3, 'R', '{"commander":"legal","duel":"restricted"}', 'normal')""").update();
+
+        String text = """
+                1 Test Commander (TST) 900
+                1 Lightning Bolt (TST) 101 *F*
+                1 Narwhal
+                2 Lightning Bolt (TS2) 7
+                1 Not A Real Card
+                1 Lightning Bolt (XYZ) 1
+
+                SIDEBOARD:
+                1 Lightning Bolt (TST) 101
+                """;
+        var result = mvc.perform(post("/api/decks/import").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("name", "Goblins", "text", text))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards").value(7))
+                .andExpect(jsonPath("$.problems[*].raw", contains("1 Not A Real Card")))
+                .andExpect(jsonPath("$.notes[*].message", hasItem("Listed first, so taken as the commander")))
+                .andExpect(jsonPath("$.notes[*].message", hasItem(startsWith("Printing XYZ 1 not found, used "))))
+                .andReturn();
+        long deck = ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.deckId")).longValue();
+
+        mvc.perform(get("/api/decks/" + deck))
+                .andExpect(jsonPath("$.deck.name").value("Goblins"))
+                .andExpect(jsonPath("$.deck.format").value("commander"))
+                .andExpect(jsonPath("$.summary.commanders", contains("Test Commander")))
+                .andExpect(jsonPath("$.summary.colorIdentity").value("R"))
+                .andExpect(jsonPath("$.summary.cards").value(6))
+                .andExpect(jsonPath("$.summary.maybe").value(1))
+                .andExpect(jsonPath("$.cards[0].board").value("commander"))
+                // blue card under a red commander
+                .andExpect(jsonPath("$.cards[?(@.name == 'Narwhal')].outsideIdentity", contains(true)))
+                // Scryfall's own Cardmarket listing prices the foil Bolt; four Bolts break the singleton rule
+                .andExpect(jsonPath("$.cards[?(@.setCode == 'tst' && @.finish == 'foil')].idProduct", contains(5001)))
+                .andExpect(jsonPath("$.cards[?(@.setCode == 'tst' && @.board == 'main')].tooMany", everyItem(is(true))))
+                .andExpect(jsonPath("$.cards[?(@.board == 'maybe')].tooMany", contains(false)))
+                .andExpect(jsonPath("$.cards[?(@.name == 'Lightning Bolt')].legal", everyItem(is(true))));
+
+        // deck: finds the deck's cards (by name, any case, or id); bolt 5001 is owned, so !is:ownedcard leaves it out
+        mvc.perform(get("/api/cards/search").param("q", "deck:goblins"))
+                .andExpect(jsonPath("$.cards[*].name", hasItem("Lightning Bolt")))
+                .andExpect(jsonPath("$.cards[*].name", hasItem("Narwhal")));
+        mvc.perform(get("/api/cards/search").param("q", "deck:" + deck + " is:ownedcard"))
+                .andExpect(jsonPath("$.cards[*].name", hasItem("Lightning Bolt")));
+        mvc.perform(get("/api/cards/search").param("q", "deck:" + deck + " !is:ownedcard"))
+                .andExpect(jsonPath("$.cards[*].name", not(hasItem("Lightning Bolt"))));
+        mvc.perform(get("/api/cards/search").param("q", "deck:nope")).andExpect(jsonPath("$.cards", hasSize(0)));
+        mvc.perform(get("/api/cards/owned-matches").param("q", "deck:Goblins"))
+                .andExpect(jsonPath("$.ids", hasItem(5001)))
+                .andExpect(jsonPath("$.preferred", hasItem(5001)));
+
+        mvc.perform(get("/api/decks/" + deck + "/export"))
+                .andExpect(status().isOk())
+                .andExpect(result1 -> assertThat(result1.getResponse().getContentAsString())
+                        .startsWith("1 Test Commander (TST) 900\n")
+                        .contains("1 Lightning Bolt (TST) 101 *F*\n")
+                        .contains("1 Narwhal (OLD) 20\n")
+                        .endsWith("\nSIDEBOARD:\n1 Lightning Bolt (TST) 101\n"));
+
+        // adding a search result (a Cardmarket listing) adds its printing; same printing + finish just adds copies
+        mvc.perform(post("/api/decks/" + deck + "/cards").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idProduct\": 5004}"))
+                .andExpect(status().isCreated());
+        long ts2 = jdbc.sql("SELECT id FROM deck_card WHERE deck_id = ? AND scryfall_id = 'aaaaaaaa-0000-0000-0000-000000000004' AND board = 'main'")
+                .param(deck).query(Long.class).single();
+        int copies = jdbc.sql("SELECT quantity FROM deck_card WHERE id = ?").param(ts2).query(Integer.class).single();
+        assertThat(copies).isGreaterThanOrEqualTo(3);
+        // moving onto the maybeboard, then removing
+        mvc.perform(patch("/api/decks/" + deck + "/cards/" + ts2).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"board\": \"maybe\", \"quantity\": 1}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/decks/" + deck)).andExpect(jsonPath("$.summary.maybe").value(2));
+        mvc.perform(patch("/api/decks/" + deck + "/cards/" + ts2).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"board\": \"sideways\"}"))
+                .andExpect(status().isNotFound()); // that row moved (merged into a new one)
+        mvc.perform(post("/api/decks/" + deck + "/cards").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idProduct\": 5004, \"board\": \"sideways\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Duel Commander: the same deck rules, and this commander may only be in the deck
+        String asDuel = "{\"name\": \"Goblins\", \"format\": \"duel\"}", asCommander = "{\"name\": \"Goblins\", \"format\": \"commander\"}";
+        mvc.perform(get("/api/decks/" + deck)).andExpect(jsonPath("$.cards[*].bannedAsCommander", everyItem(is(false))));
+        mvc.perform(put("/api/decks/" + deck).contentType(MediaType.APPLICATION_JSON).content(asDuel)).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/api/decks/" + deck))
+                .andExpect(jsonPath("$.deck.format").value("duel"))
+                .andExpect(jsonPath("$.cards[?(@.name == 'Test Commander')].bannedAsCommander", contains(true)))
+                .andExpect(jsonPath("$.cards[?(@.name == 'Test Commander')].legal", contains(true)))
+                .andExpect(jsonPath("$.cards[?(@.name == 'Narwhal')].outsideIdentity", contains(true)))
+                .andExpect(jsonPath("$.cards[?(@.setCode == 'tst' && @.board == 'main')].tooMany", everyItem(is(true))));
+        long asBoss = jdbc.sql("SELECT id FROM deck_card WHERE deck_id = ? AND board = 'commander'").param(deck).query(Long.class).single();
+        mvc.perform(patch("/api/decks/" + deck + "/cards/" + asBoss).contentType(MediaType.APPLICATION_JSON).content("{\"board\": \"main\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/decks/" + deck)).andExpect(jsonPath("$.cards[*].bannedAsCommander", everyItem(is(false))));
+        mvc.perform(put("/api/decks/" + deck).contentType(MediaType.APPLICATION_JSON).content(asCommander)).andExpect(status().is2xxSuccessful());
+
+        // re-importing with replace empties the deck first
+        mvc.perform(post("/api/decks/" + deck + "/import").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("text", "Commander\n1 Test Commander (TST) 900\nDeck\n1 Lightning Bolt", "replace", true))))
+                .andExpect(jsonPath("$.cards").value(2));
+        mvc.perform(get("/api/decks/" + deck))
+                .andExpect(jsonPath("$.summary.cards").value(2))
+                .andExpect(jsonPath("$.summary.maybe").value(0));
+        mvc.perform(get("/api/decks"))
+                .andExpect(jsonPath("$[0].deck.name").value("Goblins"));
+
+        // decks are your data: in the backup, and restored exactly
+        var files = snapshot.export();
+        assertThat(files.get("decks.jsonl")).contains("\"name\":\"Goblins\"").doesNotContain("updatedAt");
+        assertThat(files.get("deck-cards.jsonl")).contains("dddddddd-0000-0000-0000-000000000001").doesNotContain("addedAt");
+        snapshot.restore(Map.of());
+        mvc.perform(get("/api/decks")).andExpect(jsonPath("$", hasSize(0)));
+        snapshot.restore(files);
+        assertThat(snapshot.export()).isEqualTo(files);
+
+        // Backups stay quiet: editing a deck changes only the lines of what changed, whatever the edit did to row
+        // ids or times. Re-importing the same list (every card deleted and added again) changes nothing at all.
+        long id = jdbc.sql("SELECT id FROM deck").query(Long.class).single();
+        mvc.perform(post("/api/decks/" + id + "/import").contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("text", "Commander\n1 Test Commander (TST) 900\nDeck\n1 Lightning Bolt", "replace", true))));
+        assertThat(snapshot.export()).isEqualTo(files);
+        long commander = jdbc.sql("SELECT id FROM deck_card WHERE board = 'commander'").query(Long.class).single();
+        mvc.perform(patch("/api/decks/" + id + "/cards/" + commander).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"board\": \"maybe\"}")).andExpect(status().isOk());
+        var after = snapshot.export();
+        assertThat(after.get("decks.jsonl")).isEqualTo(files.get("decks.jsonl"));
+        var before = files.get("deck-cards.jsonl").lines().toList();
+        var now = after.get("deck-cards.jsonl").lines().toList();
+        assertThat(now.stream().filter(l -> !before.contains(l)).toList()).hasSize(1).allMatch(l -> l.contains("\"board\":\"maybe\""));
+        assertThat(before.stream().filter(l -> !now.contains(l)).toList()).hasSize(1).allMatch(l -> l.contains("\"board\":\"commander\""));
+        snapshot.restore(files);
+
+        // the first deck backups (18 Dec) had every card inside its deck's line; they still restore
+        snapshot.restore(Map.of("decks.jsonl", """
+                {"name":"Old","format":"commander","description":null,"createdAt":"2026-12-18T04:28:18Z","updatedAt":"2026-12-18T11:32:29Z","cards":[{"board":"main","scryfallId":"dddddddd-0000-0000-0000-000000000001","finish":"foil","quantity":2,"addedAt":"2026-12-18T04:28:19Z"}]}
+                """));
+        assertThat(snapshot.export().get("deck-cards.jsonl")).contains("\"finish\":\"foil\",\"quantity\":2");
+        snapshot.restore(files);
+
+        long restored = jdbc.sql("SELECT id FROM deck").query(Long.class).single();
+        mvc.perform(delete("/api/decks/" + restored)).andExpect(status().isNoContent());
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM deck_card").query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    @Order(23)
+    void scryfallIdsPointingAtAWorldChampionshipCardAreIgnored() throws Exception {
+        // Revised has three Forests (#304-306) and Cardmarket three listings (8001-8003). Scryfall carries the id of 8001
+        // on #304, but gives #305 and #306 the ids of two gold-bordered World Championship 2002 Forests (8012, 8013).
+        jdbc.sql("""
+                INSERT INTO scryfall_card (id, oracle_id, cardmarket_id, name, set_code, set_name, collector_number, border_color,
+                    image_normal, scryfall_uri) VALUES
+                ('eeeeeeee-0000-0000-0000-000000000304', 'forest', 8001, 'Forest', '3ed', 'Revised Edition', '304', 'white',
+                 'https://img.example/304.jpg', 'https://scryfall.example/304'),
+                ('eeeeeeee-0000-0000-0000-000000000305', 'forest', 8012, 'Forest', '3ed', 'Revised Edition', '305', 'white',
+                 'https://img.example/305.jpg', 'https://scryfall.example/305'),
+                ('eeeeeeee-0000-0000-0000-000000000306', 'forest', 8013, 'Forest', '3ed', 'Revised Edition', '306', 'white',
+                 'https://img.example/306.jpg', 'https://scryfall.example/306'),
+                ('eeeeeeee-0000-0000-0000-000000000328', 'forest', 8011, 'Forest', 'wc02', 'World Championship Decks 2002',
+                 'shh328', 'gold', 'https://img.example/shh328.jpg', 'https://scryfall.example/shh328'),
+                ('eeeeeeee-0000-0000-0000-000000000253', 'elves', 8014, 'Llanowar Elves', 'wc02', 'World Championship Decks 2002',
+                 'shh253', 'gold', 'https://img.example/shh253.jpg', 'https://scryfall.example/shh253'),
+                ('eeeeeeee-0000-0000-0000-000000000231', 'birds', 8015, 'Birds of Paradise', 'wc02', 'World Championship Decks 2002',
+                 'shh231', 'gold', 'https://img.example/shh231.jpg', 'https://scryfall.example/shh231')""").update();
+        jdbc.sql("""
+                INSERT INTO cm_product (id_product, name, id_expansion) VALUES
+                    (8001, 'Forest', 92), (8002, 'Forest', 92), (8003, 'Forest', 92),
+                    (8011, 'Forest', 93), (8012, 'Forest', 93), (8013, 'Forest', 93),
+                    (8014, 'Llanowar Elves', 93), (8015, 'Birds of Paradise', 93)""").update();
+        linker.rebuild();
+
+        // Revised gets its own three Forests: 8001 by id, the other two take the printings left over, in order
+        mvc.perform(get("/api/cards/8001")).andExpect(jsonPath("$.card.collectorNumber").value("304"));
+        mvc.perform(get("/api/cards/8002"))
+                .andExpect(jsonPath("$.card.linkMethod").value("FREED_PRINTING"))
+                .andExpect(jsonPath("$.card.setCode").value("3ed"))
+                .andExpect(jsonPath("$.card.collectorNumber").value("305"));
+        mvc.perform(get("/api/cards/8003")).andExpect(jsonPath("$.card.collectorNumber").value("306"));
+        // The World Championship Forests stay in their own set
+        mvc.perform(get("/api/cards/8012"))
+                .andExpect(jsonPath("$.card.setCode").value("wc02"))
+                .andExpect(jsonPath("$.card.linkNote").value(containsString("Revised Edition #305")));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM product WHERE set_code = '3ed'").query(Integer.class).single()).isEqualTo(3);
+
+        jdbc.sql("DELETE FROM cm_product WHERE id_product BETWEEN 8001 AND 8015").update();
+        jdbc.sql("DELETE FROM scryfall_card WHERE set_code IN ('3ed', 'wc02')").update();
         linker.rebuild();
     }
 }

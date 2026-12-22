@@ -1,12 +1,14 @@
 package dk.renner.vault.prices;
 
 import dk.renner.vault.catalog.ProductsRebuiltEvent;
+import dk.renner.vault.ingest.IngestFinishedEvent;
 import dk.renner.vault.shared.Activity;
 import dk.renner.vault.shared.AppState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,7 +24,7 @@ public class CurrentPrices {
     private static final Logger log = LoggerFactory.getLogger(CurrentPrices.class);
     /** Stored after each refresh; bump FORMULA when the way current_price is computed changes. */
     static final String STATE_KEY = "current_price.stamp";
-    static final String FORMULA = "product_price.value(V18);days=" + PriceDates.Window.RECENT.days;
+    static final String FORMULA = "product_price.value(V26);days=" + PriceDates.Window.RECENT.days;
 
     private final JdbcClient jdbc;
     private final PriceDates priceDates;
@@ -55,14 +57,14 @@ public class CurrentPrices {
      * follows: refresh only when the dates or the formula changed since the last refresh.
      */
     @EventListener(ApplicationReadyEvent.class)
-    @org.springframework.core.annotation.Order(10)
+    @Order(10)
     public void onStartup() {
         refreshIfStale();
     }
 
     @EventListener
-    @org.springframework.core.annotation.Order(10)
-    public void onIngestFinished(dk.renner.vault.ingest.IngestFinishedEvent e) {
+    @Order(10)
+    public void onIngestFinished(IngestFinishedEvent e) {
         refreshIfStale();
     }
 

@@ -1,10 +1,9 @@
 package dk.renner.vault.web;
 
-import dk.renner.vault.ingest.IngestJobs;
-import dk.renner.vault.ingest.ImportResult;
-import dk.renner.vault.ingest.SourceFileRepository;
-
 import dk.renner.vault.config.VaultProperties;
+import dk.renner.vault.ingest.ImportResult;
+import dk.renner.vault.ingest.IngestJobs;
+import dk.renner.vault.ingest.SourceFileRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 @RestController
@@ -99,6 +99,6 @@ public class IngestController {
 
     @GetMapping("/config")
     public Object config() {
-        return java.util.Map.of("inboxDir", props.inboxDir().toAbsolutePath().toString());
+        return Map.of("inboxDir", props.inboxDir().toAbsolutePath().toString());
     }
 }

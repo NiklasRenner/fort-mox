@@ -1,19 +1,29 @@
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
 import BackendBanner from './BackendBanner'
 import Logo from './Logo'
 
 export default function Layout() {
+  // the bar is clear over the page's art and turns to glass once the page scrolls under it
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
   return (
     <div className="shell">
-      <header className="topbar">
-        {/* Not a tab stop: "Collection" in the nav goes to the same page, so the logo needs no focus box. */}
+      <header className={`topbar ${scrolled ? 'stuck' : ''}`}>
+        {/* Not a tab stop: "Home" in the nav goes to the same page, so the logo needs no focus box. */}
         <Link to="/" className="brand" aria-label="Fort Mox home" tabIndex={-1} draggable={false}>
           <Logo />
           <span>Fort Mox</span>
         </Link>
         <nav className="nav">
-          <NavLink to="/" end>Collection</NavLink>
-          <NavLink to="/search">Search</NavLink>
+          <NavLink to="/" end>Home</NavLink>
+          <NavLink to="/cards">Cards</NavLink>
+          <NavLink to="/decks">Decks</NavLink>
           <NavLink to="/market">Market</NavLink>
           <NavLink to="/scan">Scan</NavLink>
         </nav>

@@ -8,9 +8,12 @@ import Stat from '../components/Stat'
 import { Badge, Button, PageHeader, Panel, Segmented } from '../components/ui'
 import { linkMethodInfo, linkMethodOrder } from '../lib/linkMethod'
 
+/** Certain matches in the text's tints, light to dark; the ones to check in the accent; not found in the loss colour. */
 const methodColor: Record<LinkMethod, string> = {
-  CARDMARKET_ID: 'var(--up)', MANUAL: 'var(--foil)', SAME_NUMBER: '#4fae8a', OTHER_LISTING: '#2bb3c0', SPECIAL_FOIL: '#e08bb5', WITHDRAWN: '#6b7280', SAME_SET: 'var(--gold)',
-  TWIN_SET: '#c58be0', NAME_ONLY: 'var(--down)', NONE: 'var(--muted)',
+  CARDMARKET_ID: 'rgb(var(--ink) / .85)', MANUAL: 'rgb(var(--ink) / .7)', SAME_NUMBER: 'rgb(var(--ink) / .56)',
+  FREED_PRINTING: 'rgb(var(--ink) / .48)', OTHER_LISTING: 'rgb(var(--ink) / .4)', TWIN_SET: 'rgb(var(--ink) / .32)',
+  SPECIAL_FOIL: 'rgb(var(--ink) / .24)', WITHDRAWN: 'rgb(var(--ink) / .16)',
+  SAME_SET: 'var(--accent)', NAME_ONLY: 'rgb(224 138 74 / .55)', NONE: 'var(--down)',
 }
 
 /**
@@ -42,7 +45,7 @@ export default function CardDataPage() {
         and every card records how it was matched, so nothing is a silent guess.
       </>} />
 
-      <section className="stats three">
+      <section className="stats">
         <Stat label="Your cards, certain" value={`${ownedCertain} / ${owned}`} sub="exact id, same number or printing, or pinned by you" />
         <Stat label="All products, certain" value={`${Math.round(100 * certain.reduce((s, m) => s + m.products, 0) / Math.max(total, 1))}%`}
               sub={`of ${total.toLocaleString()} Magic singles`} />

@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Replaces the old guide-dl.ps1: while the backend runs it downloads Cardmarket's price guide every few hours
- * (same-day duplicates are skipped by date), and refreshes Scryfall and the Cardmarket product list weekly.
+ * (same-day duplicates are skipped by date), and refreshes Scryfall, its card tags and the Cardmarket product list weekly.
  * Downloaded price guides are kept gzipped in data/downloads/price-guides as the original source.
  * Turn off with vault.auto-download=false.
  */
@@ -37,14 +37,17 @@ public class BackgroundSync {
     private final IngestJobs ingest;
     private final ScryfallSync scryfall;
     private final PriceRepository prices;
+    private final ScryfallTags tags;
     private volatile String lastMessage = "Not run yet";
     private volatile boolean running;
 
-    public BackgroundSync(VaultProperties props, IngestJobs ingest, ScryfallSync scryfall, PriceRepository prices) {
+    public BackgroundSync(VaultProperties props, IngestJobs ingest, ScryfallSync scryfall, PriceRepository prices,
+                          ScryfallTags tags) {
         this.props = props;
         this.ingest = ingest;
         this.scryfall = scryfall;
         this.prices = prices;
+        this.tags = tags;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -67,21 +70,21 @@ public class BackgroundSync {
 
     /** Each step is independent: a failing price download doesn't stop the Scryfall refresh and vice versa. */
     public synchronized void syncIfNeeded() {
-        if (prices.latestDate().map(d -> d.isBefore(LocalDate.now())).orElse(true)) {
-            try {
-                downloadPriceGuide();
-            } catch (Exception e) {
-                lastMessage = "Price guide download failed: " + e.getMessage();
-                log.warn("Price guide download failed (will retry later): {}", e.toString());
-            }
-        }
-        if (scryfall.isStale()) {
-            try {
-                refreshCatalog();
-            } catch (Exception e) {
-                lastMessage = "Catalog refresh failed: " + e.getMessage();
-                log.warn("Catalog refresh failed (will retry later): {}", e.toString());
-            }
+        if (prices.latestDate().map(d -> d.isBefore(LocalDate.now())).orElse(true)) attempt("Price guide download", this::downloadPriceGuide);
+        if (scryfall.isStale()) attempt("Catalog refresh", this::refreshCatalog);
+        if (tags.isStale()) attempt("Card tag download", tags::refresh);
+    }
+
+    private interface Step {
+        void run() throws Exception;
+    }
+
+    private void attempt(String what, Step step) {
+        try {
+            step.run();
+        } catch (Exception e) {
+            lastMessage = what + " failed: " + e.getMessage();
+            log.warn("{} failed (will retry later): {}", what, e.toString());
         }
     }
 
@@ -132,6 +135,7 @@ public class BackgroundSync {
         m.put("running", running);
         m.put("lastMessage", lastMessage);
         m.put("scryfallSyncedAt", scryfall.lastSync().map(Object::toString).orElse(null));
+        m.put("tagsSyncedAt", tags.lastSync().map(Object::toString).orElse(null));
         return m;
     }
 }

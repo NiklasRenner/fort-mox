@@ -4,7 +4,7 @@ import { activeCount, applyFilter, emptyFilter, filterFromParams, filterToParams
 
 function entry(name: string, opts: Partial<CollectionEntry> & { rarity?: string; setName?: string } = {}): CollectionEntry {
   const card = { idProduct: name.length, name, setName: opts.setName ?? 'Alpha', rarity: opts.rarity ?? 'rare' } as CardSummary
-  const copies = opts.copies ?? [{ id: 1, quantity: 1, unitPriceCents: 100, acquiredOn: '2024-03-01' }]
+  const copies = opts.copies ?? [{ id: 1, quantity: 1, unitPriceCents: 100, acquiredOn: '2024-03-01', addedAt: '2026-12-01T10:00:00Z' }]
   const quantity = copies.reduce((n, c) => n + c.quantity, 0)
   const unit = opts.unitValueCents === undefined ? 200 : opts.unitValueCents
   return {
@@ -19,12 +19,12 @@ describe('collection filter', () => {
   const bolt = entry('Lightning Bolt', {
     rarity: 'common',
     copies: [
-      { id: 1, quantity: 2, unitPriceCents: 50, acquiredOn: '2023-01-10' },
-      { id: 2, quantity: 1, unitPriceCents: 300, acquiredOn: '2025-06-01' },
+      { id: 1, quantity: 2, unitPriceCents: 50, acquiredOn: '2023-01-10', addedAt: '2026-12-01T10:00:00Z' },
+      { id: 2, quantity: 1, unitPriceCents: 300, acquiredOn: '2025-06-01', addedAt: '2026-12-01T10:00:00Z' },
     ],
   })
   const doom = entry('Doctor Doom', { setName: 'Marvel Super Heroes', foil: true, unitValueCents: 50 })
-  const manual = entry('Narwhal', { copies: [{ id: 3, quantity: 1, unitPriceCents: null, acquiredOn: null }] })
+  const manual = entry('Narwhal', { copies: [{ id: 3, quantity: 1, unitPriceCents: null, acquiredOn: '2026-12-01', addedAt: '2026-12-01T10:00:00Z' }] })
   const all = [bolt, doom, manual]
 
   it('keeps everything with no filter', () => {
@@ -40,12 +40,13 @@ describe('collection filter', () => {
     expect(r[0].valueCents).toBe(400)
   })
 
-  it('filters by set, rarity, finish, value each and gain', () => {
-    expect(applyFilter(all, { ...emptyFilter, set: 'marvel super heroes' })).toEqual([doom])
-    expect(applyFilter(all, { ...emptyFilter, rarities: ['common'] })).toEqual([bolt])
+  it('keeps only the products the search query matched', () => {
+    expect(applyFilter(all, emptyFilter, new Set([doom.card.idProduct]))).toEqual([doom])
+    expect(applyFilter(all, emptyFilter, new Set())).toEqual([])
+  })
+
+  it('filters by finish and gain', () => {
     expect(applyFilter(all, { ...emptyFilter, finish: 'foil' })).toEqual([doom])
-    expect(applyFilter(all, { ...emptyFilter, minEach: 100 })).toEqual([bolt, manual])
-    expect(applyFilter(all, { ...emptyFilter, maxEach: 100 })).toEqual([doom])
     expect(applyFilter(all, { ...emptyFilter, gain: 'down' })).toEqual([doom, ])
     expect(applyFilter(all, { ...emptyFilter, gain: 'up' })).toEqual([bolt])
   })
@@ -61,8 +62,8 @@ describe('collection filter', () => {
   })
 
   it('round-trips through the URL', () => {
-    const f = { ...emptyFilter, text: 'bolt', rarities: ['rare', 'mythic'], boughtFrom: '2024-01-01', minEach: 250, gain: 'up' as const }
+    const f = { ...emptyFilter, finish: 'foil' as const, boughtFrom: '2024-01-01', gain: 'up' as const }
     expect(filterFromParams(filterToParams(f, new URLSearchParams()))).toEqual(f)
-    expect(activeCount(f)).toBe(4)
+    expect(activeCount(f)).toBe(3)
   })
 })

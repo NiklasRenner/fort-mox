@@ -38,14 +38,30 @@ export function shortDate(iso: string): string {
   return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('da-DK', { month: 'short', day: 'numeric' })
 }
 
+/** A moment as day, month and time, in the browser's own language. */
+export function dayTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+/** The local calendar day as yyyy-MM-dd, as date inputs want it. */
+export function isoDay(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** "1 card", "3 cards" */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
 export function bytes(n: number): string {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
   return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
 
-/** Direction class for coloring gains and losses. */
-export function trendClass(value: number | null | undefined): 'up' | 'down' | 'flat' {
+/** Class for a change in value: colour and an arrow (styles.css .gain / .loss), so it never relies on colour alone. */
+export type Trend = 'gain' | 'loss' | 'flat'
+export function trendClass(value: number | null | undefined): Trend {
   if (value === null || value === undefined || Math.abs(value) < 0.05) return 'flat'
-  return value > 0 ? 'up' : 'down'
+  return value > 0 ? 'gain' : 'loss'
 }

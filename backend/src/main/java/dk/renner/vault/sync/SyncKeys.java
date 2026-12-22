@@ -1,11 +1,15 @@
 package dk.renner.vault.sync;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.*;
+import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECGenParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
@@ -34,7 +38,7 @@ public class SyncKeys {
     /** Makes a new key pair, replacing any old one (the old public key then stops working). */
     public KeyPair generate() throws IOException, GeneralSecurityException {
         KeyPairGenerator gen = KeyPairGenerator.getInstance("EC");
-        gen.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+        gen.initialize(new ECGenParameterSpec("secp256r1"));
         KeyPair kp = gen.generateKeyPair();
         Files.createDirectories(dir);
         writePrivate(privateFile(), kp.getPrivate().getEncoded());
@@ -56,12 +60,12 @@ public class SyncKeys {
 
     /** "ecdsa-sha2-nistp256 AAAA... comment", the line you paste into GitHub. */
     public static String openSshPublicKey(PublicKey key, String comment) {
-        if (!(key instanceof java.security.interfaces.ECPublicKey ec)) throw new IllegalArgumentException("Not an EC key");
+        if (!(key instanceof ECPublicKey ec)) throw new IllegalArgumentException("Not an EC key");
         byte[] point = new byte[65]; // uncompressed point: 0x04 || X || Y, 32 bytes each
         point[0] = 4;
         copyFixed(ec.getW().getAffineX(), point, 1);
         copyFixed(ec.getW().getAffineY(), point, 33);
-        var blob = new java.io.ByteArrayOutputStream();
+        var blob = new ByteArrayOutputStream();
         writeString(blob, "ecdsa-sha2-nistp256".getBytes(StandardCharsets.US_ASCII));
         writeString(blob, "nistp256".getBytes(StandardCharsets.US_ASCII));
         writeString(blob, point);
@@ -69,13 +73,13 @@ public class SyncKeys {
                 + (comment == null ? "" : " " + comment);
     }
 
-    private static void copyFixed(java.math.BigInteger v, byte[] out, int offset) {
+    private static void copyFixed(BigInteger v, byte[] out, int offset) {
         byte[] b = v.toByteArray(); // may have a leading 0 or be shorter than 32 bytes
         int n = Math.min(b.length, 32);
         System.arraycopy(b, b.length - n, out, offset + 32 - n, n);
     }
 
-    private static void writeString(java.io.ByteArrayOutputStream out, byte[] data) {
+    private static void writeString(ByteArrayOutputStream out, byte[] data) {
         out.write(data.length >>> 24); out.write(data.length >>> 16); out.write(data.length >>> 8); out.write(data.length);
         out.writeBytes(data);
     }

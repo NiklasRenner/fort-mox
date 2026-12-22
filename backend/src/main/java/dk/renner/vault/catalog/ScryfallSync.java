@@ -1,7 +1,9 @@
 package dk.renner.vault.catalog;
 
 import dk.renner.vault.config.VaultProperties;
+import dk.renner.vault.shared.Activity;
 import dk.renner.vault.shared.AppState;
+import dk.renner.vault.shared.Hashing;
 import dk.renner.vault.shared.Http;
 import dk.renner.vault.shared.Inputs;
 import org.slf4j.Logger;
@@ -16,27 +18,30 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * Keeps a local copy of Scryfall's "default cards" bulk file (every printing, with images and Cardmarket ids).
  * Scryfall publishes it daily; we refresh when ours is older than vault.scryfall-max-age-days.
- * Images are not downloaded: the UI loads them from Scryfall's image CDN, as Scryfall allows.
+ * Images are not part of it: images.ImageCache fetches each one the first time the UI shows it.
  */
 @Service
 public class ScryfallSync {
     private static final Logger log = LoggerFactory.getLogger(ScryfallSync.class);
     static final String STATE_KEY = "scryfall.syncedAt";
     /** Bump when ScryfallCardMapper stores more fields: existing data is then re-read from the downloaded file once. */
-    static final String SCHEMA = "3";
+    static final String SCHEMA = "10";
     static final String SCHEMA_KEY = "scryfall.schema";
-    /** Order-independent checksum of every stored field (not Scryfall's daily prices): LinkFingerprint reads it. */
+    /** Order-independent checksum of the fields linking reads (not Scryfall's daily prices): LinkFingerprint reads it. */
     static final String CONTENT_KEY = "scryfall.contentHash";
 
     private final VaultProperties props;
@@ -44,17 +49,19 @@ public class ScryfallSync {
     private final TransactionTemplate tx;
     private final AppState state;
     private final CardLinker linker;
-    private final dk.renner.vault.shared.Activity activity;
+    private final SearchIndex searchIndex;
+    private final Activity activity;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public ScryfallSync(VaultProperties props, JdbcTemplate jdbc, TransactionTemplate tx, AppState state, CardLinker linker,
-                        dk.renner.vault.shared.Activity activity) {
-        this.activity = activity;
+                        Activity activity, SearchIndex searchIndex) {
         this.props = props;
         this.jdbc = jdbc;
         this.tx = tx;
         this.state = state;
         this.linker = linker;
+        this.activity = activity;
+        this.searchIndex = searchIndex;
     }
 
     public Optional<Instant> lastSync() {
@@ -69,8 +76,11 @@ public class ScryfallSync {
 
     /** The bulk file we downloaded last, if it's still there. */
     public Optional<Path> downloadedFile() {
-        Path file = props.downloadsDir().resolve("scryfall-default-cards.jsonl.gz");
-        return java.nio.file.Files.exists(file) ? Optional.of(file) : Optional.empty();
+        return Optional.of(bulkFile()).filter(Files::exists);
+    }
+
+    private Path bulkFile() {
+        return props.downloadsDir().resolve("scryfall-default-cards.jsonl.gz");
     }
 
     /** Whether the stored cards were imported before the mapper stored everything it does now. */
@@ -84,7 +94,7 @@ public class ScryfallSync {
         JsonNode index = json.readTree(Http.getString(props.scryfallBulkUrl()));
         String url = index.path("jsonl_download_uri").asString(null);
         if (url == null) url = index.path("download_uri").asString();
-        Path target = props.downloadsDir().resolve("scryfall-default-cards.jsonl.gz");
+        Path target = bulkFile();
         log.info("Downloading Scryfall bulk data from {}", url);
         Http.download(url, target);
         return target;
@@ -110,7 +120,7 @@ public class ScryfallSync {
                     if (line.isEmpty() || line.equals("[") || line.equals("]")) continue;
                     if (line.endsWith(",")) line = line.substring(0, line.length() - 1); // tolerate JSON array files
                     Object[] row = ScryfallCardMapper.toRow(json.readTree(line));
-                    content.add(row);
+                    content.add(Arrays.copyOf(row, ScryfallCardMapper.LINK_COLUMNS));
                     batch.add(row);
                     n++;
                     if (batch.size() == 2_000) {
@@ -129,6 +139,7 @@ public class ScryfallSync {
         });
         log.info("Imported {} Scryfall cards", count);
         linker.rebuildIfNeeded();  // most weekly downloads only bring a handful of new cards, or none
+        searchIndex.refreshIfStale();  // the search fields may have changed without a re-link
         return count == null ? 0 : count;
     }
 
@@ -137,13 +148,8 @@ public class ScryfallSync {
         private long sum;
 
         void add(Object[] row) {
-            try {
-                byte[] d = java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(java.util.Arrays.deepToString(row).getBytes(StandardCharsets.UTF_8));
-                sum += java.nio.ByteBuffer.wrap(d).getLong();
-            } catch (java.security.NoSuchAlgorithmException e) {
-                throw new IllegalStateException(e);
-            }
+            byte[] hash = Hashing.sha256().digest(Arrays.deepToString(row).getBytes(StandardCharsets.UTF_8));
+            sum += ByteBuffer.wrap(hash).getLong();
         }
 
         String value() {

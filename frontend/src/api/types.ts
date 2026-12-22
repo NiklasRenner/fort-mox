@@ -45,7 +45,7 @@ export interface CardSummary {
   imageBack: string | null
 }
 
-export type LinkMethod = 'CARDMARKET_ID' | 'MANUAL' | 'SAME_NUMBER' | 'OTHER_LISTING' | 'SPECIAL_FOIL' | 'WITHDRAWN' | 'SAME_SET' | 'TWIN_SET' | 'NAME_ONLY' | 'NONE'
+export type LinkMethod = 'CARDMARKET_ID' | 'MANUAL' | 'SAME_NUMBER' | 'FREED_PRINTING' | 'OTHER_LISTING' | 'SPECIAL_FOIL' | 'WITHDRAWN' | 'SAME_SET' | 'TWIN_SET' | 'NAME_ONLY' | 'NONE'
 
 export interface LinkCandidate {
   id: string
@@ -87,8 +87,12 @@ export interface CardDataOverview { methods: MethodCount[]; expansions: CardExpa
 export interface CardDetails {
   manaCost?: string
   typeLine?: string
+  /** Power/toughness, loyalty or defense, per face like typeLine (" // 9/7" when only the back has one). */
+  stats?: string
   oracleText?: string
   flavorText?: string
+  /** the other name a crossover printing carries (Secret Lair Marvel etc.), e.g. "Earth's Mightiest Emblem" */
+  flavorName?: string
   artist?: string
   imageLarge?: string
   imageBack?: string
@@ -100,6 +104,10 @@ export interface CardDetails {
   fullArt?: number
   scryfallUri?: string
   cardmarketUri?: string
+  /** Scryfall's legalities for the formats search knows, as JSON: {"modern":"banned","commander":"legal",...} */
+  legalities?: string
+  /** 1 when the card is on Commander's game changer list */
+  gameChanger?: number
 }
 
 export interface OrderLine {
@@ -137,10 +145,10 @@ export interface CollectionItem {
   idProduct: number
   quantity: number
   foil: boolean
-  condition: string | null
+  condition: string
   language: string | null
   unitPriceCents: number | null
-  acquiredOn: string | null
+  acquiredOn: string
   sourceOrderLine: number | null
   note: string | null
   addedAt: string
@@ -154,6 +162,17 @@ export interface CardDetail {
   printings: CardSummary[]
   purchases: OrderLine[]
   owned: CollectionItem[]
+  /** What the card does (removal, ramp ...), from Scryfall Tagger; search with f:<tag>. */
+  tags: string[]
+  /** Copies you own of each printing of this card, keyed by Scryfall printing id (or "product:<id>" for a listing
+   *  that only borrows its art); see printingKey in lib/listings. */
+  ownedPrintings: Record<string, number>
+}
+
+/** One f: label and how many cards have it (backend ScryfallTags). */
+export interface CardTag {
+  name: string
+  cards: number
 }
 
 export interface PricePoint {
@@ -191,7 +210,9 @@ export interface CollectionCopy {
   id: number
   quantity: number
   unitPriceCents: number | null
-  acquiredOn: string | null
+  acquiredOn: string
+  /** when it went into the collection (ISO instant) */
+  addedAt: string
 }
 
 export interface CollectionSummary {
@@ -271,7 +292,7 @@ export interface Status {
   orderLines: number
   collectionCards: number
   prices: { snapshots: number; first: string | null; last: string | null }
-  sync: { autoDownload: boolean; running: boolean; lastMessage: string; scryfallSyncedAt: string | null }
+  sync: { autoDownload: boolean; running: boolean; lastMessage: string; scryfallSyncedAt: string | null; tagsSyncedAt: string | null }
   /** What the backend is doing right now (imports, rebuilds), oldest first. Pages still work meanwhile. */
   busy: string[]
 }
@@ -312,8 +333,13 @@ export interface OrderSummary {
   collectionCards: number
 }
 
-export type SearchSort = 'RELEVANCE' | 'NAME' | 'PRICE_DESC' | 'PRICE_ASC' | 'NEWEST'
-export type OwnedFilter = 'ANY' | 'OWNED' | 'UNOWNED'
+export type SearchSort = 'NAME' | 'PRICE_DESC' | 'PRICE_ASC' | 'NEWEST' | 'SET'
+
+/** catalog/CatalogRepository.SearchResult: one page, and how many rows the search finds in all */
+export interface SearchResult {
+  cards: CardSummary[]
+  count: number
+}
 
 /** Backup & sync to a git repository. */
 export interface BackupStatus {
@@ -389,6 +415,12 @@ export interface ScanPhoto {
   guessMs: number | null
   /** the user accepted or fixed the label */
   confirmed: boolean
+  /** on the add-to-collection list: pending; then added or skipped. null = never on it */
+  importState: 'pending' | 'added' | 'skipped' | null
+  /** the finishes the labelled printing comes in, e.g. "nonfoil,foil" (Scryfall) */
+  finishes: string | null
+  /** the scan session it was scanned in (null: scanned before sessions existed) */
+  sessionId: number | null
 }
 
 // ----- Live scanner -----
@@ -451,4 +483,163 @@ export interface ScanOverview {
   /** where the photos are stored, on the PC */
   folder: string
   recent: ScanPhoto[]
+}
+
+/** One sitting at the live scanner, e.g. one deck. endedAt null: the open one, new scans join it. */
+export interface ScanSession {
+  id: number
+  name: string
+  startedAt: string
+  endedAt: string | null
+  /** cards the scanner kept in it */
+  scanned: number
+  /** of those, still waiting on Add scanned cards */
+  pending: number
+}
+
+/** A scanned card waiting to be added to the collection (Scan > Add scanned cards). */
+export interface ScanToAdd {
+  photo: ScanPhoto
+  /** the finish it will be added in: the one picked, else normal (or the printing's only finish) */
+  finish: ScanFinish | null
+  /** the Cardmarket listing it would be added as; null when it can't be added yet */
+  idProduct: number | null
+  foil: boolean
+  /** copies of this printing in this finish already in the collection */
+  owned: number
+  /** why it can't be added yet, or null */
+  problem: string | null
+  /** could lead a Commander deck: offered first when picking the commander */
+  canBeCommander: boolean
+  /** a basic land or the like: copies scanned one after the other are expected, not a repeat */
+  anyNumber: boolean
+}
+
+export interface ScanImportOutcome {
+  added: number
+  skipped: number
+  /** scans that couldn't be added (no card, no finish, not sold on Cardmarket) */
+  notAdded: number[]
+  /** the deck the scans also went into, when asked */
+  deckId: number | null
+  deckCards: number
+}
+
+/** Also register the scans as a deck: an existing one (deckId) or a new one (newName). */
+export interface ScanDeckTarget {
+  deckId?: number
+  newName?: string
+  format?: string
+  /** scans that go on the commander board */
+  commanders?: number[]
+}
+
+/** Is there a card in a frame? (score: the corner model's, a logit) */
+export interface ScanProbe {
+  card: boolean
+  score: number
+}
+
+// ----- decks (backend decks.DeckService, decks.DeckImporter) -----
+
+export type DeckBoard = 'commander' | 'main' | 'maybe'
+export type DeckFinish = 'nonfoil' | 'foil' | 'etched'
+
+export interface Deck {
+  id: number
+  name: string
+  /** a search format key: commander, modern, ... */
+  format: string
+  description: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface DeckCard {
+  id: number
+  board: DeckBoard
+  quantity: number
+  finish: DeckFinish
+  scryfallId: string
+  oracleId: string | null
+  name: string
+  setCode: string | null
+  setName: string | null
+  collectorNumber: string | null
+  manaCost: string | null
+  typeLine: string | null
+  cmc: number | null
+  /** WUBRG letters */
+  colorIdentity: string | null
+  finishes: DeckFinish[]
+  imageNormal: string | null
+  imageArtCrop: string | null
+  imageBack: string | null
+  gameChanger: boolean
+  canBeCommander: boolean
+  /** the Cardmarket listing that prices it (card page link); null when Cardmarket doesn't sell this printing */
+  idProduct: number | null
+  unitValueCents: number | null
+  /** copies in your collection, any printing */
+  owned: number
+  /** copies of this very printing */
+  ownedPrinting: number
+  /** false: not legal in the deck's format; null: unknown */
+  legal: boolean | null
+  /** it is this deck's commander, and the format allows it only in the deck (Duel Commander) */
+  bannedAsCommander: boolean
+  outsideIdentity: boolean
+  tooMany: boolean
+}
+
+export interface DeckSummary {
+  /** commander + main deck */
+  cards: number
+  maybe: number
+  valueCents: number
+  ownedCards: number
+  missingValueCents: number
+  colorIdentity: string | null
+  gameChangers: number
+  /** the first commander's art (Scryfall art crop) */
+  commanderArt: string | null
+  commanders: string[]
+}
+
+export interface DeckView {
+  deck: Deck
+  summary: DeckSummary
+  cards: DeckCard[]
+}
+
+export interface DeckLineProblem {
+  lineNo: number
+  raw: string
+  message: string
+}
+
+export interface DeckImportReport {
+  deckId: number
+  cards: number
+  problems: DeckLineProblem[]
+  notes: DeckLineProblem[]
+}
+
+/** A Scryfall printing (backend decks.Printings.Printing), for "change printing" */
+export interface DeckPrinting {
+  id: string
+  oracleId: string
+  name: string
+  setCode: string
+  setName: string
+  collectorNumber: string
+  releasedAt: string | null
+  finishes: string | null
+  imageNormal: string | null
+}
+
+/** The Cards page's Owned view: owned listings matching the query, and those in the printing a deck: term names. */
+export interface OwnedMatches {
+  ids: number[]
+  preferred: number[]
 }

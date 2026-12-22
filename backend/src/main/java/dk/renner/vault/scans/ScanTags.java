@@ -1,5 +1,6 @@
 package dk.renner.vault.scans;
 
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 
@@ -9,6 +10,16 @@ public final class ScanTags {
 
     public static final Set<String> FINISHES = Set.of("nonfoil", "foil", "etched");
     public static final Set<String> SLEEVES = Set.of("none", "single", "double");
+
+    /**
+     * The finish a scanned card gets until the user says otherwise: normal when the printing comes in normal (or
+     * Scryfall doesn't say), else its first finish (a foil-only printing is foil).
+     */
+    public static String defaultFinish(String printingFinishes) {
+        if (printingFinishes == null || printingFinishes.isBlank()) return "nonfoil";
+        var list = Arrays.stream(printingFinishes.split(",")).map(String::strip).filter(FINISHES::contains).toList();
+        return list.isEmpty() || list.contains("nonfoil") ? "nonfoil" : list.getFirst();
+    }
 
     public static ScanRepository.Tags clean(Integer idProduct, String printingId, String finish, String sleeve,
                                             String lighting, String notes) {

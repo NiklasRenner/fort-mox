@@ -3,6 +3,7 @@ package dk.renner.vault.scans.recognition;
 import dk.renner.vault.catalog.ProductsRebuiltEvent;
 import dk.renner.vault.shared.AppState;
 import dk.renner.vault.shared.Http;
+import org.opencv.core.CvType;
 import org.opencv.core.Mat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,7 +112,7 @@ public class IndexBuilder {
         try {
             OpenCv.load();
             phase = "Downloading the recognition model (about 30 MB)…";
-            embedder.embed(List.of(new Mat(CardEmbedder.H, CardEmbedder.W, org.opencv.core.CvType.CV_8UC3))); // loads it
+            embedder.embed(List.of(new Mat(CardEmbedder.H, CardEmbedder.W, CvType.CV_8UC3))); // loads it
             phase = "Listing printings…";
             var have = index.idSet();
             var list = new ArrayList<ReferenceCards.Todo>();

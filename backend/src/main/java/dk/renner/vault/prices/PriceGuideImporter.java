@@ -2,12 +2,12 @@ package dk.renner.vault.prices;
 
 import dk.renner.vault.ingest.FileImporter;
 import dk.renner.vault.ingest.FileKind;
+import dk.renner.vault.shared.Inputs;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -40,7 +40,7 @@ public class PriceGuideImporter implements FileImporter {
             int count;
             final List<PriceGuideReader.Row> batch = new ArrayList<>(BATCH);
         };
-        try (InputStream in = dk.renner.vault.shared.Inputs.open(file)) {
+        try (InputStream in = Inputs.open(file)) {
             PriceGuideReader.read(in, header -> {
                 state.date = header.guideDate();
                 state.createdAt = header.createdAt();

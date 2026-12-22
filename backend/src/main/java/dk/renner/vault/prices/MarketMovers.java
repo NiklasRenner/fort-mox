@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * Biggest risers and fallers over the {@link PriceDates.Window#MOVERS} window, measured on the same value as
- * everything else (product_price.value / value_foil: the higher of trend and low), so a spike shows up as soon as the
+ * everything else (product_price.value / value_foil: the higher of trend and low, ignoring a lone low over 10x the trend), so a spike shows up as soon as the
  * cheapest copies are above the lagging trend.
  */
 @Service

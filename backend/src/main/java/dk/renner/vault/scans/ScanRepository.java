@@ -24,13 +24,14 @@ public class ScanRepository {
                         String takenAt, Integer idProduct, String printingId, String finish, String sleeve,
                         String lighting, String notes, String name, String setCode, String setName,
                         String collectorNumber, String imageNormal, String source, String guide,
-                        String guessPrintingId, Integer guessInliers, Integer guessMs, boolean confirmed) {}
+                        String guessPrintingId, Integer guessInliers, Integer guessMs, boolean confirmed,
+                        String importState, String finishes, Long sessionId) {}
 
     private static final String SELECT = """
             SELECT s.id, s.file, s.sha256, s.content_type, s.bytes, s.original_name, s.taken_at, s.id_product,
                    s.printing_id, s.finish, s.sleeve, s.lighting, s.notes,
                    c.name, c.set_code, c.set_name, c.collector_number, c.image_normal,
-                   s.source, s.guide, s.guess_printing_id, s.guess_inliers, s.guess_ms, s.confirmed
+                   s.source, s.guide, s.guess_printing_id, s.guess_inliers, s.guess_ms, s.confirmed, s.import_state, c.finishes, s.session_id
               FROM scan_photo s
               LEFT JOIN scryfall_card c ON c.id = s.printing_id
             """;
@@ -41,6 +42,11 @@ public class ScanRepository {
 
     public List<Photo> all() {
         return jdbc.sql(SELECT + " ORDER BY s.id").query(Photo.class).list();
+    }
+
+    /** Photos on the add-to-collection list in that state, oldest first (the order they were scanned). */
+    public List<Photo> byImportState(String state) {
+        return jdbc.sql(SELECT + " WHERE s.import_state = ? ORDER BY s.id").param(state).query(Photo.class).list();
     }
 
     public Optional<Photo> find(long id) {

@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -39,7 +40,7 @@ public class CardLinks {
                        SUM(id_product IN (SELECT id_product FROM owned_item)) AS owned
                 FROM product WHERE is_mtg = 1 AND hidden = 0 GROUP BY link_method""")
                 .query((rs, n) -> new MethodCount(LinkMethod.valueOf(rs.getString("method")), rs.getInt("products"), rs.getInt("owned")))
-                .list().stream().sorted(java.util.Comparator.comparing(MethodCount::method)).toList();
+                .list().stream().sorted(Comparator.comparing(MethodCount::method)).toList();
     }
 
     public record Expansion(int idExpansion, String name, String anchorSetCode, String anchorSetName, String anchorMethod,
@@ -51,7 +52,7 @@ public class CardLinks {
         return jdbc.sql("""
                 SELECT e.id_expansion, e.name, e.anchor_set_code, e.anchor_set_name, e.anchor_method, e.coverage, e.products,
                        SUM(p.link_method = 'CARDMARKET_ID') AS exact,
-                       SUM(p.link_method = 'MANUAL') AS manual, SUM(p.link_method IN ('SAME_NUMBER', 'OTHER_LISTING', 'SPECIAL_FOIL', 'WITHDRAWN')) AS same_number, SUM(p.link_method = 'SAME_SET') AS same_set,
+                       SUM(p.link_method = 'MANUAL') AS manual, SUM(p.link_method IN ('SAME_NUMBER', 'FREED_PRINTING', 'OTHER_LISTING', 'SPECIAL_FOIL', 'WITHDRAWN')) AS same_number, SUM(p.link_method = 'SAME_SET') AS same_set,
                        SUM(p.link_method = 'TWIN_SET') AS twin_set, SUM(p.link_method = 'NAME_ONLY') AS name_only,
                        SUM(p.link_method = 'NONE') AS none,
                        SUM(o.id_product IS NOT NULL) AS owned,
@@ -71,7 +72,7 @@ public class CardLinks {
         if (onlyUncertain || idExpansion == null) where += " AND NOT link_certain";
         List<Integer> ids = jdbc.sql("SELECT id_product FROM product WHERE " + where + " ORDER BY name LIMIT 1000")
                 .param("exp", idExpansion == null ? -1 : idExpansion).query(Integer.class).list();
-        return catalog.summaries(ids).stream().sorted(java.util.Comparator.comparing(CardSummary::name)).toList();
+        return catalog.summaries(ids).stream().sorted(Comparator.comparing(CardSummary::name)).toList();
     }
 
     public record Candidate(String id, String name, String setName, String setCode, String collectorNumber,

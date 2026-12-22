@@ -1,16 +1,22 @@
 package dk.renner.vault.catalog;
 
+import dk.renner.vault.catalog.linking.*;
 import dk.renner.vault.ingest.IngestFinishedEvent;
+import dk.renner.vault.shared.Activity;
+import dk.renner.vault.shared.AppState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import dk.renner.vault.catalog.linking.*;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.StringJoiner;
+import java.util.function.BiConsumer;
 
 /**
  * Rebuilds the {@code product} table: for every Cardmarket product we know of (catalog, Scryfall, your orders)
@@ -27,20 +33,21 @@ public class CardLinker {
     private static final Logger log = LoggerFactory.getLogger(CardLinker.class);
     static final String FINGERPRINT_KEY = "linker.fingerprint";
     private final JdbcClient jdbc;
-    private final dk.renner.vault.shared.AppState state;
+    private final AppState state;
     private final TransactionTemplate tx;
     private final ApplicationEventPublisher events;
-    private final dk.renner.vault.shared.Activity activity;
+    private final Activity activity;
     private final Products products;
     private final ExpansionAnchors anchors;
     private final NameMatching byName;
+    private final StrayIds strays;
     private final SecondListings secondListings;
     private final SpecialPrintings special;
     private final Visibility visibility;
     private final Finishes finishes;
 
     public CardLinker(JdbcClient jdbc, JdbcTemplate template, TransactionTemplate tx, ApplicationEventPublisher events,
-                      dk.renner.vault.shared.Activity activity, dk.renner.vault.shared.AppState state) {
+                      Activity activity, AppState state) {
         SetRules rules = SetRules.load();
         this.jdbc = jdbc;
         this.state = state;
@@ -50,6 +57,7 @@ public class CardLinker {
         this.products = new Products(jdbc, template);
         this.anchors = new ExpansionAnchors(jdbc);
         this.byName = new NameMatching(jdbc);
+        this.strays = new StrayIds(jdbc);
         this.secondListings = new SecondListings(jdbc, rules);
         this.special = new SpecialPrintings(jdbc, rules);
         this.visibility = new Visibility(jdbc);
@@ -58,7 +66,7 @@ public class CardLinker {
 
     /** Runs before CurrentPrices' listener (Order), so prices are refreshed after a re-link, not before it. */
     @EventListener
-    @org.springframework.core.annotation.Order(0)
+    @Order(0)
     public void onIngestFinished(IngestFinishedEvent e) {
         rebuildIfNeeded();
     }
@@ -67,8 +75,8 @@ public class CardLinker {
      * Also on startup, so improved linking rules apply to existing data after an upgrade, but only when something it
      * is built from changed since the last rebuild (see LinkFingerprint): otherwise the stored table is already right.
      */
-    @EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
-    @org.springframework.core.annotation.Order(0)
+    @EventListener(ApplicationReadyEvent.class)
+    @Order(0)
     public void onStartup() {
         rebuildIfNeeded();
     }
@@ -99,6 +107,9 @@ public class CardLinker {
      *   <li>SAME_NUMBER: Cardmarket's collector number (from your order files) and name match exactly one printing in
      *       the anchor set. Cardmarket sometimes sells one printing as several products (etched foil, The List
      *       reprints), so this is as good as an id match; prices still come from the product itself.</li>
+     *   <li>FREED_PRINTING: Scryfall gave this printing's Cardmarket id to a listing in another expansion (a gold-bordered
+     *       World Championship card under Revised); the listings of the name in its own expansion take the printings
+     *       left over, in product id order (see StrayIds).</li>
      *   <li>OTHER_LISTING: (after SAME_SET) the anchor set has only this one printing with the name and another
      *       product of the same expansion already carries its Cardmarket id: a second listing (stamp, foil treatment).</li>
      *   <li>WITHDRAWN: the seven cards Wizards banned in 2020 for racist depictions. Shown without art or a Scryfall
@@ -120,8 +131,8 @@ public class CardLinker {
 
     private void rebuildProducts() {
         long start = System.currentTimeMillis();
-        var timings = new java.util.StringJoiner(", ");
-        java.util.function.BiConsumer<String, Runnable> step = (name, rule) -> {
+        var timings = new StringJoiner(", ");
+        BiConsumer<String, Runnable> step = (name, rule) -> {
             long t = System.currentTimeMillis();
             rule.run();
             timings.add(name + " " + (System.currentTimeMillis() - t));
@@ -131,7 +142,9 @@ public class CardLinker {
             step.accept("pins", products::applyOverrides);          // MANUAL
             step.accept("names", products::storeNames);
             step.accept("anchors", anchors::anchorExpansions);
+            step.accept("stray ids", strays::dropStrayIds);           // Scryfall ids pointing into another expansion
             step.accept("by name", byName::run);                    // SAME_NUMBER, SAME_SET / TWIN_SET, NAME_ONLY
+            step.accept("freed printings", strays::giveBackFreedPrintings); // FREED_PRINTING
             step.accept("set names", anchors::nameExpansions);
             step.accept("art series", visibility::hideArtSeries);
             step.accept("other listings", () -> {                   // OTHER_LISTING
@@ -153,6 +166,7 @@ public class CardLinker {
                 finishes.splitFinishListings();
                 finishes.setFlags();
             });
+            step.accept("dropped ids", strays::explainDroppedIds);
             state.put(FINGERPRINT_KEY, LinkFingerprint.compute(jdbc));  // same transaction: only a finished rebuild counts
         });
         log.info("Product table rebuilt in {} ms ({})", System.currentTimeMillis() - start, timings);

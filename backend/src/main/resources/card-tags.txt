@@ -1,0 +1,70 @@
+# What cards do, for the search box's f: filter (f:removal, f:ramp ...).
+# Each line: <our label> = <Scryfall oracle tags>. A card gets the label if it has any of the tags.
+# Tags come from Scryfall Tagger (community-made); see https://scryfall.com/docs/tagger-tags.
+# Changing this file re-downloads the tags at the next start (ScryfallTags).
+
+# Dealing with the opponent's things
+removal = removal
+spot-removal = spot-removal
+creature-removal = removal-creature
+artifact-removal = removal-artifact
+enchantment-removal = removal-enchantment
+planeswalker-removal = removal-planeswalker
+land-removal = removal-land
+sweeper = sweeper
+bounce = bounce
+edict = edict
+steal = theft
+tapper = tapper
+counterspell = counterspell
+discard = discard
+burn = burn
+drain = drain-life
+mill = mill
+graveyard-hate = graveyard-hate
+tax = tax
+mass-land-denial = mass-land-denial   # Commander brackets: Armageddon, Blood Moon, Winter Orb ...
+
+# Cards and mana
+draw = draw
+card-advantage = card-advantage
+draw-engine = repeatable-draw
+cantrip = cantrip
+loot = loot
+rummage = rummage
+wheel = wheel
+impulse-draw = impulse-draw
+tutor = tutor
+ramp = ramp
+mana-dork = mana-dork
+mana-rock = mana-rock
+land-ramp = land-ramp
+ritual = ritual
+cost-reducer = cost-reducer
+untapper = untapper
+
+# Your board
+token-maker = repeatable-token-generator army-in-a-can
+anthem = anthem
+overrun = overrun
+combat-trick = combat-trick
+protection = protection
+hexproof = gives-hexproof
+indestructible = gives-indestructible
+fog = fog
+wipe-protection = protects-all
+evasion = evasion
+gives-evasion = gives-evasion
+haste = gives-haste
+lifegain = lifegain
+recursion = recursion
+reanimate = reanimate
+self-mill = self-mill
+sacrifice-outlet = sacrifice-outlet
+blink = blink
+clone = clone
+copy-spell = copy-spell
+extra-turn = extra-turn
+extra-combat = extra-combat
+alt-win = alternate-win-condition
+finisher = alternate-win-condition overrun   # wins outright, or a mass pump like Craterhoof

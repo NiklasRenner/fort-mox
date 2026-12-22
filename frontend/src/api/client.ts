@@ -1,7 +1,9 @@
 import type {
-  CardDetail, Era, CardSummary, CollectionEntry, CollectionSummary, IngestJob, MoversView, OrderLine, OrderSummary,
-  PendingView, PricePoint, SearchSort, ScanOverview, ScanPhoto, ScanTags, LiveScanResult, ScanIndexStatus,
-  CardDataOverview, LinkCandidate, OwnedFilter, OrderDetail, OrderStatus, BackupStatus, BackupVersion, BackupResult, SourceFile, Status, ValuePoint,
+  BackupResult, BackupStatus, BackupVersion, CardDataOverview, CardDetail, CardSummary, CardTag, CollectionEntry,
+  CollectionSummary, DeckBoard, DeckFinish, DeckImportReport, DeckPrinting, DeckView, Era, IngestJob, LinkCandidate,
+  LiveScanResult, MoversView, OrderDetail, OrderStatus, OrderSummary, OwnedMatches, PendingView, PricePoint,
+  ScanDeckTarget, ScanImportOutcome, ScanIndexStatus, ScanOverview, ScanPhoto, ScanProbe, ScanSession, ScanTags,
+  ScanToAdd, SearchResult, SearchSort, SourceFile, Status, ValuePoint,
 } from './types'
 
 /** The only place that knows URLs. Pages call these functions through react-query. */
@@ -34,7 +36,10 @@ async function fetchWhenUp(url: string, init?: RequestInit): Promise<Response> {
     let res: Response | undefined
     try {
       res = await fetch(url, init)
-    } catch { /* connection refused */ }
+    } catch (e) {
+      if (init?.signal?.aborted) throw e // timed out or cancelled: don't retry
+      /* connection refused */
+    }
     if (res && res.status !== 502 && res.status !== 504) {
       setConnection('ok')
       return res
@@ -45,6 +50,7 @@ async function fetchWhenUp(url: string, init?: RequestInit): Promise<Response> {
     }
     setConnection('waiting')
     await sleep(RETRY.delaysMs[Math.min(attempt, RETRY.delaysMs.length - 1)])
+    init?.signal?.throwIfAborted()
   }
 }
 
@@ -65,6 +71,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T
 }
 
+/** A plain-text answer (deck export). */
+async function requestText(path: string): Promise<string> {
+  const res = await fetchWhenUp(`/api${path}`)
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  return res.text()
+}
+
+/** How long the live scanner waits for the PC: the quick "is there a card?" check, and reading a card. */
+// a card is read in about 2 s on the PC; a request that takes far longer is lost, and is better sent again
+export const PROBE_TIMEOUT_MS = 4_000
+export const LIVE_TIMEOUT_MS = 12_000
+
+function timeout(ms: number): AbortSignal {
+  const c = new AbortController()
+  setTimeout(() => c.abort(new DOMException('The PC took too long to answer', 'TimeoutError')), ms)
+  return c.signal
+}
+
 const json = (method: string, body?: unknown): RequestInit => ({
   method,
   headers: { 'Content-Type': 'application/json' },
@@ -81,13 +105,16 @@ const qs = (params: Record<string, string | number | boolean | undefined | null>
 export const api = {
   status: () => request<Status>('/status'),
 
-  search: (p: {
-    q: string; set?: string; unique?: boolean; sort?: SearchSort; limit?: number; offset?: number
-    /** comma list of rarities */ rarity?: string; owned?: OwnedFilter; minPrice?: number; maxPrice?: number
-    releasedFrom?: string; releasedTo?: string
-  }) =>
-    request<CardSummary[]>(`/cards/search${qs(p)}`),
+  /**
+   * One page of cards, and how many cards (or printings, with unique false) the search finds in all. q carries every
+   * filter, in the search box's query language (backend catalog/CardQuery).
+   */
+  search: (p: { q: string; unique?: boolean; sort?: SearchSort; limit?: number; offset?: number }) =>
+    request<SearchResult>(`/cards/search${qs(p)}`),
+  /** Product ids of owned listings matching a query, for the Cards page's Owned view. */
+  ownedMatches: (q: string) => request<OwnedMatches>(`/cards/owned-matches${qs({ q })}`),
   card: (id: number) => request<CardDetail>(`/cards/${id}`),
+  cardTags: () => request<CardTag[]>('/cards/tags'),
   history: (id: number, days = 0) => request<PricePoint[]>(`/cards/${id}/history${qs({ days })}`),
   movers: (p: { minCents?: number; era?: Era; foil?: boolean; limit?: number }) => request<MoversView>(`/market/movers${qs(p)}`),
 
@@ -149,7 +176,6 @@ export const api = {
   order: (orderId: string) => request<OrderDetail>(`/orders/${encodeURIComponent(orderId)}`),
   setOrderStatus: (orderId: string, status: OrderStatus | null, note?: string) =>
     request<OrderDetail>(`/orders/${encodeURIComponent(orderId)}/status`, json('PUT', { status, note })),
-  orderLines: (orderId: string) => request<OrderLine[]>(`/orders/${orderId}/lines`),
 
   cardData: () => request<CardDataOverview>('/card-data'),
   cardDataProducts: (expansion?: number, uncertain = true) =>
@@ -169,26 +195,59 @@ export const api = {
   backupReplace: () => request<BackupResult>('/backup/replace', json('POST')),
 
   scans: (limit = 30) => request<ScanOverview>(`/scans${qs({ limit })}`),
-  /** One photo with its tags. A photo uploaded before comes back as that one, with duplicate set. */
-  uploadScan: (file: File, tags: ScanTags) => {
-    const form = new FormData()
-    form.append('file', file, file.name)
-    for (const [k, v] of Object.entries(tags)) if (v !== undefined && v !== null && v !== '') form.append(k, String(v))
-    return request<{ photo: ScanPhoto; duplicate: boolean }>('/scans', { method: 'POST', body: form })
-  },
   /** Replaces all tags of a photo. */
   updateScan: (id: number, tags: ScanTags) => request<ScanPhoto>(`/scans/${id}`, json('PUT', tags)),
-  deleteScan: (id: number) => request<void>(`/scans/${id}`, { method: 'DELETE' }),
   liveScan: (frame: Blob, guide: string, sleeve: string, force = false) => {
     const form = new FormData()
     form.append('file', frame, 'frame.jpg')
     form.append('guide', guide)
     form.append('sleeve', sleeve)
     form.append('force', String(force))
-    return request<LiveScanResult>('/scans/live', { method: 'POST', body: form })
+    // a phone can lose a request without an error (Wi-Fi dozing): give up rather than wait forever
+    return request<LiveScanResult>('/scans/live', { method: 'POST', body: form, signal: timeout(LIVE_TIMEOUT_MS) })
   },
+  probeFrame: (frame: Blob) => {
+    const form = new FormData()
+    form.append('file', frame, 'probe.jpg')
+    return request<ScanProbe>('/scans/live/probe', { method: 'POST', body: form, signal: timeout(PROBE_TIMEOUT_MS) })
+  },
+  scansToAdd: () => request<ScanToAdd[]>('/scans/to-add'),
+  scanSessions: () => request<ScanSession[]>('/scans/sessions'),
+  /** the open session, or null (the next card scanned starts one) */
+  currentScanSession: async () => (await request<ScanSession | undefined>('/scans/sessions/current')) ?? null,
+  /** ends the open session and starts a new one */
+  startScanSession: (name?: string) => request<ScanSession>('/scans/sessions', json('POST', { name: name ?? null })),
+  updateScanSession: (id: number, patch: { name?: string; ended?: boolean }) =>
+    request<ScanSession>(`/scans/sessions/${id}`, json('PATCH', patch)),
+  /** Deletes a session (or "earlier"): its waiting cards leave the list; added cards and the photos stay. */
+  deleteScanSession: (key: string) =>
+    request<{ dropped: number }>(`/scans/sessions/${encodeURIComponent(key)}`, { method: 'DELETE' }),
+  /** add: into the collection; skip: off the list (still in the deck); remove: off the list and not in the deck */
+  acceptScans: (add: number[], skip: number[], deck?: ScanDeckTarget, remove: number[] = []) =>
+    request<ScanImportOutcome>('/scans/to-add/accept', json('POST', { add, skip, remove, deck })),
+  skipScan: (id: number) => request<void>(`/scans/to-add/${id}/skip`, { method: 'POST' }),
   scanIndex: () => request<ScanIndexStatus>('/scans/index'),
   startScanIndex: () => request<ScanIndexStatus>('/scans/index/start', { method: 'POST' }),
   pauseScanIndex: () => request<ScanIndexStatus>('/scans/index/pause', { method: 'POST' }),
   scanImageUrl: (p: Pick<ScanPhoto, 'id' | 'sha256'>) => `/api/scans/${p.id}/image?v=${p.sha256.slice(0, 8)}`,
+
+  decks: () => request<DeckView[]>('/decks'),
+  deck: (id: number) => request<DeckView>(`/decks/${id}`),
+  createDeck: (d: { name: string; format?: string }) => request<{ id: number }>('/decks', json('POST', d)),
+  updateDeck: (id: number, d: { name: string; format: string; description: string | null }) =>
+    request<void>(`/decks/${id}`, json('PUT', d)),
+  deleteDeck: (id: number) => request<void>(`/decks/${id}`, { method: 'DELETE' }),
+  /** A new deck from pasted deck text (Moxfield's export and the like). */
+  importDeck: (d: { name: string; format?: string; text: string }) => request<DeckImportReport>('/decks/import', json('POST', d)),
+  /** Pasted text into a deck; replace empties it first. */
+  importIntoDeck: (id: number, text: string, replace: boolean) =>
+    request<DeckImportReport>(`/decks/${id}/import`, json('POST', { text, replace })),
+  exportDeck: (id: number) => requestText(`/decks/${id}/export`),
+  /** Add copies of a printing (scryfallId) or of a search result (idProduct); no finish = the printing's first. */
+  addDeckCard: (id: number, c: { scryfallId?: string; idProduct?: number; finish?: DeckFinish; board?: DeckBoard; quantity?: number }) =>
+    request<{ id: number }>(`/decks/${id}/cards`, json('POST', c)),
+  /** Quantity 0 removes the row. */
+  changeDeckCard: (id: number, cardId: number, c: { quantity?: number; board?: DeckBoard; scryfallId?: string; finish?: DeckFinish }) =>
+    request<void>(`/decks/${id}/cards/${cardId}`, json('PATCH', c)),
+  deckPrintings: (oracleId: string) => request<DeckPrinting[]>(`/decks/printings/${oracleId}`),
 }

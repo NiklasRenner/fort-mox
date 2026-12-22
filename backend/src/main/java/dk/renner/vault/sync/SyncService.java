@@ -4,6 +4,8 @@ import dk.renner.vault.config.VaultProperties;
 import dk.renner.vault.ingest.IngestFinishedEvent;
 import dk.renner.vault.ingest.IngestJobs;
 import dk.renner.vault.shared.AppState;
+import dk.renner.vault.shared.Hashing;
+import org.eclipse.jgit.lib.ObjectId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -13,12 +15,14 @@ import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
-import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
@@ -56,10 +60,22 @@ public class SyncService {
     public Status status() {
         String pub = keys.load().map(k -> SyncKeys.openSshPublicKey(k.getPublic(), "vault-backup")).orElse(null);
         String url = state.get(URL).orElse(null);
-        boolean pending = url != null && !hash(snapshot.export()).equals(state.get(HASH).orElse(""));
-        return new Status(pub != null, pub, url, Boolean.parseBoolean(state.get(CHOICE).orElse("false")), pending, running,
-                state.get(AT).orElse(null), state.get(ERROR).filter(s -> !s.isEmpty()).orElse(null),
-                state.get(ERROR_AT).filter(s -> !s.isEmpty()).orElse(null));
+        return new Status(pub != null, pub, url, awaitingChoice(), url != null && changesPending(), running,
+                state.get(AT).orElse(null), setting(ERROR).orElse(null), setting(ERROR_AT).orElse(null));
+    }
+
+    /** A setting, unless it is missing or was cleared (stored as ""). */
+    private Optional<String> setting(String key) {
+        return state.get(key).filter(s -> !s.isEmpty());
+    }
+
+    /** Whether the repository already had a backup when we connected, and you haven't chosen yet which one wins. */
+    private boolean awaitingChoice() {
+        return Boolean.parseBoolean(state.get(CHOICE).orElse("false"));
+    }
+
+    private boolean changesPending() {
+        return !hash(snapshot.export()).equals(state.get(HASH).orElse(""));
     }
 
     /** Makes the deploy key if there is none (or a fresh one when {@code replace}). */
@@ -112,10 +128,10 @@ public class SyncService {
 
     /** Commits and pushes the current data if it changed. Returns the new version, or null if nothing changed. */
     public synchronized GitBackup.Version sync(String reason) throws Exception {
-        String remote = state.get(URL).filter(s -> !s.isEmpty())
-                .orElseThrow(() -> new IllegalStateException("Sync isn't set up"));
-        if (Boolean.parseBoolean(state.get(CHOICE).orElse("false")))
+        String remote = setting(URL).orElseThrow(() -> new IllegalStateException("Sync isn't set up"));
+        if (awaitingChoice()) {
             throw new IllegalStateException("The repository already has a backup: restore it or replace it first");
+        }
         running = true;
         try (GitBackup git = new GitBackup(dir, remote, keys.load().orElseThrow())) {
             Map<String, String> files = snapshot.export();
@@ -137,7 +153,7 @@ public class SyncService {
 
     /** Newest first. */
     public synchronized List<GitBackup.Version> history(int limit) throws Exception {
-        String remote = state.get(URL).filter(s -> !s.isEmpty()).orElse(null);
+        String remote = setting(URL).orElse(null);
         if (remote == null) return List.of();
         try (GitBackup git = new GitBackup(dir, remote, keys.load().orElseThrow())) {
             try {
@@ -154,20 +170,22 @@ public class SyncService {
      * can be undone by restoring the version just before it.
      */
     public synchronized GitBackup.Version restore(String commitId) throws Exception {
-        boolean choosing = Boolean.parseBoolean(state.get(CHOICE).orElse("false"));
-        if (!choosing) sync("Before restoring an earlier version");
+        if (!awaitingChoice()) sync("Before restoring an earlier version");
         String remote = state.get(URL).orElseThrow();
         Map<String, String> files;
         GitBackup.Version restored;
         try (GitBackup git = new GitBackup(dir, remote, keys.load().orElseThrow())) {
             files = git.read(commitId);
-            restored = git.version(org.eclipse.jgit.lib.ObjectId.fromString(commitId));
+            restored = git.version(ObjectId.fromString(commitId));
         }
-        ingest.exclusive(() -> { snapshot.restore(files); return null; });
+        ingest.exclusive(() -> {
+            snapshot.restore(files);
+            return null;
+        });
         events.publishEvent(new IngestFinishedEvent(0)); // rebuild the card links for the restored orders/collection
         state.put(CHOICE, "false");
-        return sync("Restored the version from " + java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-                .withZone(java.time.ZoneId.systemDefault()).format(restored.time()));
+        return sync("Restored the version from " + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                .withZone(ZoneId.systemDefault()).format(restored.time()));
     }
 
     /** When the repository already had a backup: keep this PC's data and push it as the newest version. */
@@ -179,11 +197,11 @@ public class SyncService {
     /** Every minute: push if your data changed. After a failure, waits 10 minutes before trying again. */
     @Scheduled(initialDelay = 30_000, fixedDelay = 60_000)
     public void autoSync() {
-        if (state.get(URL).filter(s -> !s.isEmpty()).isEmpty() || Boolean.parseBoolean(state.get(CHOICE).orElse("false"))) return;
-        var lastError = state.get(ERROR_AT).filter(s -> !s.isEmpty()).map(Instant::parse);
+        if (setting(URL).isEmpty() || awaitingChoice()) return;
+        var lastError = setting(ERROR_AT).map(Instant::parse);
         if (lastError.isPresent() && lastError.get().isAfter(Instant.now().minus(Duration.ofMinutes(10)))) return;
         try {
-            if (!hash(snapshot.export()).equals(state.get(HASH).orElse(""))) sync("Auto sync");
+            if (changesPending()) sync("Auto sync");
         } catch (Exception e) {
             log.warn("Auto sync failed (retrying in 10 minutes): {}", rootMessage(e));
         }
@@ -199,18 +217,14 @@ public class SyncService {
     }
 
     static String hash(Map<String, String> files) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            for (var e : new java.util.TreeMap<>(files).entrySet()) {
-                md.update(e.getKey().getBytes(StandardCharsets.UTF_8));
-                md.update((byte) 0);
-                md.update(e.getValue().getBytes(StandardCharsets.UTF_8));
-                md.update((byte) 0);
-            }
-            return HexFormat.of().formatHex(md.digest());
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        var sha = Hashing.sha256();
+        new TreeMap<>(files).forEach((name, content) -> {
+            sha.update(name.getBytes(StandardCharsets.UTF_8));
+            sha.update((byte) 0);
+            sha.update(content.getBytes(StandardCharsets.UTF_8));
+            sha.update((byte) 0);
+        });
+        return Hashing.hex(sha);
     }
 
     private void clearError() {
@@ -218,7 +232,8 @@ public class SyncService {
         state.put(ERROR_AT, "");
     }
 
-    private static String rootMessage(Throwable e) {
+    /** The innermost cause's message: what actually went wrong, without the wrappers. */
+    public static String rootMessage(Throwable e) {
         Throwable t = e;
         while (t.getCause() != null && t.getCause() != t) t = t.getCause();
         return t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();

@@ -42,7 +42,7 @@ export default function OrderPage() {
                   </div>} />
 
       {o.status ? (
-        <section className="panel marked">
+        <section className="panel attention marked">
           <div>
             <b>{orderStatusLabel[o.status]}</b>
             {o.statusAt && <span className="muted small"> · marked {date(o.statusAt)}</span>}

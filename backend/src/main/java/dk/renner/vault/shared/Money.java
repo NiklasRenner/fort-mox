@@ -16,10 +16,4 @@ public final class Money {
         }
         return new BigDecimal(s).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
     }
-
-    /** Converts a JSON price (euros as a double) to cents. Null stays null. */
-    public static Long fromEuros(Double euros) {
-        if (euros == null) return null;
-        return Math.round(euros * 100.0);
-    }
 }

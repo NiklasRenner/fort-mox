@@ -22,7 +22,7 @@ interface Props {
  * Line chart where real data points are solid and interpolated gaps are dashed, so you can always
  * tell measured prices from estimated ones.
  */
-export default function PriceChart({ points, reference, height = 280, color = 'var(--gold)' }: Props) {
+export default function PriceChart({ points, reference, height = 280, color = 'var(--accent)' }: Props) {
   const data = useMemo(() => points.map((p, i) => {
     const prevEst = points[i - 1]?.estimated
     const nextEst = points[i + 1]?.estimated
@@ -56,20 +56,21 @@ export default function PriceChart({ points, reference, height = 280, color = 'v
   return (
     <div className="chart" style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 10, right: 12, bottom: 0, left: 0 }}>
+        <ComposedChart data={data} margin={{ top: 10, right: 0, bottom: 0, left: 4 }}>
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.18} />
+              <stop offset="0%" stopColor={color} stopOpacity={0.12} />
               <stop offset="100%" stopColor={color} stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid stroke="var(--line)" vertical={false} />
           <XAxis dataKey="date" tickFormatter={shortDate} stroke="var(--muted)" tickLine={false} axisLine={false}
-                 minTickGap={40} fontSize={11} fontFamily="var(--mono)" />
-          <YAxis stroke="var(--muted)" tickLine={false} axisLine={false} fontSize={11} fontFamily="var(--mono)" width={64}
+                 minTickGap={40} fontSize={12} />
+          {/* on the right, where the line ends: today's price */}
+          <YAxis orientation="right" tickCount={4} stroke="var(--muted)" tickLine={false} axisLine={false} fontSize={12} width={64}
                  tickFormatter={(v: number) => money(Math.round(v * 100), { short: true })} domain={domain as [number, number]} />
           <Tooltip
-            contentStyle={{ background: 'var(--panel-2)', border: '1px solid var(--line-strong)', borderRadius: 4, fontFamily: 'var(--mono)', fontSize: 13 }}
+            contentStyle={{ background: 'var(--panel-2)', border: 0, borderRadius: 8, fontSize: 13 }}
             labelFormatter={(l) => shortDate(String(l))}
             formatter={(value, _name, item) => {
               const est = (item?.payload as { estimated?: boolean })?.estimated
@@ -77,7 +78,7 @@ export default function PriceChart({ points, reference, height = 280, color = 'v
             }}
           />
           <Area type="monotone" dataKey="area" stroke="none" fill={`url(#${gradientId})`} isAnimationActive={false} />
-          <Line type="monotone" dataKey="real" stroke={color} strokeWidth={2} connectNulls={false}
+          <Line type="monotone" dataKey="real" stroke={color} strokeWidth={1.75} connectNulls={false}
                 dot={realCount <= 40 ? { r: 2.5, fill: color, strokeWidth: 0 } : false}
                 isAnimationActive={false} tooltipType="none" />
           <Line type="monotone" dataKey="est" stroke={color} strokeWidth={2} strokeDasharray="4 4" strokeOpacity={0.6}

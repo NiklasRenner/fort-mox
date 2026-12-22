@@ -4,7 +4,7 @@ import { Link, type LinkProps } from 'react-router'
  * The one button. primary: the main action of a screen (use one per screen); secondary: everything else;
  * ghost: low-emphasis actions next to others (Cancel, Clear, Remove). sm is for dense places such as list rows; lg for the one big touch target of a phone screen (Scan).
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost'
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 export type ButtonSize = 'md' | 'sm' | 'lg'
 
 interface Style { variant?: ButtonVariant; size?: ButtonSize; /** toggled on (a filter that is open or set) */ active?: boolean }

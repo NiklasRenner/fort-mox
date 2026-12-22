@@ -2,6 +2,7 @@ package dk.renner.vault.catalog;
 
 import dk.renner.vault.ingest.FileImporter;
 import dk.renner.vault.ingest.FileKind;
+import dk.renner.vault.shared.Inputs;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JsonParser;
@@ -12,7 +13,6 @@ import tools.jackson.core.json.JsonFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +37,7 @@ public class ProductCatalogImporter implements FileImporter {
         int before = count();
         int total = 0;
         List<Object[]> batch = new ArrayList<>();
-        try (InputStream in = dk.renner.vault.shared.Inputs.open(file);
+        try (InputStream in = Inputs.open(file);
              JsonParser p = JSON.createParser(ObjectReadContext.empty(), in)) {
             while (p.nextToken() != null) {
                 if (p.currentToken() == JsonToken.PROPERTY_NAME && "products".equals(p.currentName())) {

@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Streams a Cardmarket price guide (≈130k products, ≈25 MB) without loading it all into memory.
@@ -31,7 +32,7 @@ public final class PriceGuideReader {
      * Calls {@code onHeader} once (before any rows; the guide lists createdAt first) and {@code onRow} per product.
      * {@code onHeader} returns false to stop early, e.g. when that date is already imported.
      */
-    public static void read(InputStream in, java.util.function.Predicate<Header> onHeader, Consumer<Row> onRow) {
+    public static void read(InputStream in, Predicate<Header> onHeader, Consumer<Row> onRow) {
         try (JsonParser p = JSON.createParser(ObjectReadContext.empty(), in)) {
             expect(p.nextToken(), JsonToken.START_OBJECT);
             String createdAt = null;

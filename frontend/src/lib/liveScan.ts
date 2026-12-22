@@ -1,7 +1,7 @@
 import type { ScanCard, ScanFinish } from '../api/types'
 
 /**
- * Pure helpers for the live scanner (pages/LiveScanPage): where the on-screen guide is in the camera frame, and
+ * Pure helpers for the live scanner (components/scan/Camera): where the on-screen guide is in the camera frame, and
  * when the picture inside it is steady enough to capture.
  */
 
@@ -75,9 +75,16 @@ export interface SteadyOptions {
   stillMs: number
   /** below this spread of grey levels the guide is taken to be empty */
   minContrast: number
+  /** change from the last card above which it has clearly left the guide (taken away or swapped) */
+  awayDiff: number
+  /**
+   * after a shot, frame-to-frame motion (relative, like stillRel) above which a card is being swapped, even if the
+   * next one looks the same (a second Swamp): the next steady moment is shot again
+   */
+  swapMotion: number
 }
 
-export const STEADY_DEFAULTS: SteadyOptions = { stillRel: 0.25, changeDiff: 18, stillMs: 400, minContrast: 14 }
+export const STEADY_DEFAULTS: SteadyOptions = { stillRel: 0.25, changeDiff: 18, stillMs: 400, minContrast: 14, awayDiff: 30, swapMotion: 0.4 }
 
 /**
  * Feed it small grey samples of the guide area (48 x 66), a few per second; it says when to capture.
@@ -88,6 +95,9 @@ export const STEADY_DEFAULTS: SteadyOptions = { stillRel: 0.25, changeDiff: 18, 
 export class SteadyDetector {
   private prev: Uint8Array | null = null
   private shot: Uint8Array | null = null
+  /** the last shot that had a card in it, and whether the guide has clearly shown something else since */
+  private card: Uint8Array | null = null
+  private left = true
   private stillSince: number | null = null
   private readonly o: SteadyOptions
   /** the last frame-to-frame change, relative (for a debug readout) */
@@ -106,12 +116,15 @@ export class SteadyDetector {
     const sample = raw.length === this.w * this.h ? pool(raw, this.w, this.h, 2) : raw
     const prev = this.prev
     this.prev = sample
+    if (this.card && !this.left && (contrast(sample) < this.o.minContrast || meanDiff(sample, this.card) >= this.o.awayDiff))
+      this.left = true
+    const c = contrast(sample)
     if (this.shot) {
-      if (meanDiff(sample, this.shot) < this.o.changeDiff) return 'waiting'
+      const swapping = prev != null && c >= this.o.minContrast && meanDiff(sample, prev) / c >= this.o.swapMotion
+      if (meanDiff(sample, this.shot) < this.o.changeDiff && !swapping) return 'waiting'
       this.shot = null
       this.stillSince = null
     }
-    const c = contrast(sample)
     if (c < this.o.minContrast) {
       this.stillSince = null
       return 'empty'
@@ -132,6 +145,17 @@ export class SteadyDetector {
     this.shot = raw.length === this.w * this.h ? pool(raw, this.w, this.h, 2) : raw
   }
 
+  /**
+   * The last shot had a card in it. Returns whether the card had clearly left the guide since the card before
+   * (taken away or swapped for another): if not, the same card may just have been nudged and read twice.
+   */
+  cardSeen(): boolean {
+    const left = this.left
+    this.card = this.shot
+    this.left = false
+    return left
+  }
+
   /** The last shot showed no card: shoot again at the next steady moment, even if nothing changed. */
   retry() {
     this.shot = null
@@ -139,7 +163,8 @@ export class SteadyDetector {
   }
 
   reset() {
-    this.prev = this.shot = null
+    this.prev = this.shot = this.card = null
+    this.left = true
     this.stillSince = null
   }
 }
@@ -152,3 +177,6 @@ export function finishesOf(card: Pick<ScanCard, 'finishes'> | null | undefined):
   const list = (['nonfoil', 'foil', 'etched'] as const).filter((f) => known.includes(f))
   return list.length ? list : ['nonfoil', 'foil']
 }
+
+/** where the live scanner keeps the sleeve tag for its photos (test data), per device */
+export const SLEEVE_KEY = 'vault.scan.live.sleeve'

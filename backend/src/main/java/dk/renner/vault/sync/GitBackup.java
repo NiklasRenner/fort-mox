@@ -4,6 +4,7 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.*;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.transport.*;
 import org.eclipse.jgit.transport.sshd.SshdSessionFactory;
 import org.eclipse.jgit.transport.sshd.SshdSessionFactoryBuilder;
@@ -14,8 +15,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.KeyPair;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.*;
 
 /**
@@ -39,7 +42,6 @@ public class GitBackup implements AutoCloseable {
 
     private final Repository repo;
     private final SshdSessionFactory ssh;
-    private final String remoteUrl;
 
     /**
      * @param dir        folder for the bare repository, ssh known_hosts etc.
@@ -47,12 +49,11 @@ public class GitBackup implements AutoCloseable {
      * @param key        the deploy key
      */
     public GitBackup(Path dir, String remoteUrl, KeyPair key) throws IOException {
-        this.remoteUrl = remoteUrl;
         Path sshDir = dir.resolve("ssh");
         Files.createDirectories(sshDir);
         seedKnownHosts(sshDir.resolve("known_hosts"));
         File gitDir = dir.resolve("repo.git").toFile();
-        Repository r = new FileRepositoryBuilderCompat(gitDir).build();
+        Repository r = new FileRepositoryBuilder().setGitDir(gitDir).setBare().build();
         if (!gitDir.exists()) r.create(true);
         this.repo = r;
         StoredConfig cfg = repo.getConfig();
@@ -74,7 +75,7 @@ public class GitBackup implements AutoCloseable {
         Path file = dir.resolve("ssh").resolve("known_hosts");
         Files.createDirectories(file.getParent());
         seedKnownHosts(file);
-        Files.writeString(file, knownHostsLine + "\n", StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.APPEND);
+        Files.writeString(file, knownHostsLine + "\n", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
     }
 
     private static void seedKnownHosts(Path file) throws IOException {
@@ -118,7 +119,7 @@ public class GitBackup implements AutoCloseable {
             CommitBuilder cb = new CommitBuilder();
             cb.setTreeId(treeId);
             if (parent != null) cb.setParentId(parent);
-            PersonIdent who = new PersonIdent(AUTHOR_TEMPLATE, Instant.now(), java.time.ZoneId.systemDefault());
+            PersonIdent who = new PersonIdent(AUTHOR_TEMPLATE, Instant.now(), ZoneId.systemDefault());
             cb.setAuthor(who);
             cb.setCommitter(who);
             cb.setMessage(message);
@@ -196,22 +197,9 @@ public class GitBackup implements AutoCloseable {
         t.setTimeout(30);
     }
 
-    public String remoteUrl() {
-        return remoteUrl;
-    }
-
     @Override
     public void close() {
         repo.close();
         ssh.close();
-    }
-
-    /** Small wrapper so the constructor reads simply. */
-    private static final class FileRepositoryBuilderCompat {
-        private final File gitDir;
-        FileRepositoryBuilderCompat(File gitDir) { this.gitDir = gitDir; }
-        Repository build() throws IOException {
-            return new org.eclipse.jgit.storage.file.FileRepositoryBuilder().setGitDir(gitDir).setBare().build();
-        }
     }
 }

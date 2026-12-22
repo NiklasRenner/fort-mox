@@ -2,8 +2,8 @@ package dk.renner.vault.web;
 
 import dk.renner.vault.catalog.BackgroundSync;
 import dk.renner.vault.catalog.CatalogRepository;
-
 import dk.renner.vault.prices.PriceRepository;
+import dk.renner.vault.shared.Activity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
@@ -16,10 +16,10 @@ public class StatusController {
     private final CatalogRepository catalog;
     private final PriceRepository prices;
     private final BackgroundSync sync;
-    private final dk.renner.vault.shared.Activity activity;
+    private final Activity activity;
 
     public StatusController(CatalogRepository catalog, PriceRepository prices, BackgroundSync sync,
-                            dk.renner.vault.shared.Activity activity) {
+                            Activity activity) {
         this.catalog = catalog;
         this.activity = activity;
         this.prices = prices;

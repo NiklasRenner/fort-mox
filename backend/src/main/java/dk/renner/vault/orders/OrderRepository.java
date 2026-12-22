@@ -3,6 +3,7 @@ package dk.renner.vault.orders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -64,7 +65,7 @@ public class OrderRepository {
     public boolean setStatus(String orderId, Status status, String note) {
         return jdbc.sql("UPDATE purchase_order SET status = ?, status_note = ?, status_at = ? WHERE order_id = ?")
                 .params(status == null ? null : status.name(), status == null ? null : note,
-                        status == null ? null : java.time.Instant.now().toString(), orderId)
+                        status == null ? null : Instant.now().toString(), orderId)
                 .update() > 0;
     }
 

@@ -30,6 +30,7 @@ public final class SiftVerifier {
     /** Keypoints kept from a reference image. 1000 kept mostly the crisp text and frame, which a grainy dim photo
      *  smudges: right cards then scored 16-29. 2500 reaches into the art too: 150-250, wrong cards still ~10-30. */
     static final int REF_FEATURES = 2500;
+
     private final SIFT refSift = SIFT.create(REF_FEATURES);
     private final SIFT querySift = SIFT.create(6000);
     private final CLAHE clahe = Imgproc.createCLAHE(2.0, new Size(8, 8));
@@ -71,10 +72,12 @@ public final class SiftVerifier {
     }
 
     /** How well {@code ref} is found in {@code query}, and where its corners land (null when not found). */
-    public record Match(int inliers, Point[] corners) {}
+    public record Match(int inliers, Point[] corners) {
+        static final Match NONE = new Match(0, null);
+    }
 
     public Match match(Features ref, Features query) {
-        if (ref.empty() || query.empty()) return new Match(0, null);
+        if (ref.empty() || query.empty()) return Match.NONE;
         if (trainedOn != query) {
             matcher = DescriptorMatcher.create(DescriptorMatcher.FLANNBASED);
             matcher.add(List.of(query.descriptors()));
@@ -92,16 +95,15 @@ public final class SiftVerifier {
                 dst.add(query.points()[d[0].trainIdx]);
             }
         }
-        if (src.size() < 8) return new Match(0, null);
+        if (src.size() < 8) return Match.NONE;
         Mat mask = new Mat();
         Mat h = Calib3d.findHomography(new MatOfPoint2f(src.toArray(Point[]::new)), new MatOfPoint2f(dst.toArray(Point[]::new)),
                 Calib3d.RANSAC, 6.0, mask);
-        if (h.empty()) return new Match(0, null);
+        if (h.empty()) return Match.NONE;
         int inliers = Core.countNonZero(mask);
         var corners = new MatOfPoint2f(new Point(0, 0), new Point(REF_W, 0), new Point(REF_W, REF_H), new Point(0, REF_H));
         var out = new MatOfPoint2f();
         Core.perspectiveTransform(corners, out, h);
         return new Match(inliers, out.toArray());
     }
-
 }

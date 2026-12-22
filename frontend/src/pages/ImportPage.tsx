@@ -129,6 +129,7 @@ export default function ImportPage() {
             <dt>Orders</dt><dd>{status.data.orders} orders · {status.data.orderLines} articles</dd>
             <dt>Collection</dt><dd>{status.data.collectionCards} cards</dd>
             <dt>Card data synced</dt><dd>{status.data.sync.scryfallSyncedAt ? date(status.data.sync.scryfallSyncedAt) : 'never'}</dd>
+            <dt>Card tags synced</dt><dd>{status.data.sync.tagsSyncedAt ? date(status.data.sync.tagsSyncedAt) : 'never'}</dd>
             <dt>Background sync</dt><dd>{status.data.sync.running ? 'Running… ' : ''}{status.data.sync.lastMessage}</dd>
           </dl>
         )}

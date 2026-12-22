@@ -1,6 +1,6 @@
 /**
- * A small rounded label. Tones follow the colour rules: neutral for plain facts, accent (gold) for things that want
- * your attention, up/down (green/red) only for gains and losses or success and failure, foil (blue) only for foil.
+ * A small rounded label. Tones follow the colour rules: neutral for plain facts, accent for things that want
+ * your attention, up/down only for success and failure (a change in value is components/Change), foil (blue) only for foil.
  */
 export type BadgeTone = 'neutral' | 'accent' | 'up' | 'down' | 'foil'
 

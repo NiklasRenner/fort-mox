@@ -4,6 +4,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,7 +94,7 @@ public class PriceRepository {
         return jdbc.sql("SELECT guide_date FROM price_snapshot ORDER BY guide_date").query(String.class).list();
     }
 
-    private static Long getLong(java.sql.ResultSet rs, int col) throws java.sql.SQLException {
+    private static Long getLong(ResultSet rs, int col) throws SQLException {
         long v = rs.getLong(col);
         return rs.wasNull() ? null : v;
     }

@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { BackupVersion } from '../api/types'
 import { ErrorBox, Loading } from '../components/Loading'
 import { Badge, Button, PageHeader, Panel } from '../components/ui'
+import { useCopied } from '../lib/useCopied'
 
 /** Backup & sync: your collection and orders go to a git repository you own, with every version kept. */
 export default function BackupPage() {
@@ -84,7 +85,7 @@ export default function BackupPage() {
           {syncNow.error && <ErrorBox error={syncNow.error} />}
 
           {s.awaitingChoice ? (
-            <div className="choice">
+            <div className="panel attention">
               <p>
                 <b>This repository already has a backup</b>, maybe from another PC. Pick which data to keep. The other
                 version stays in the history either way.
@@ -134,16 +135,12 @@ export default function BackupPage() {
 }
 
 function KeyBox({ publicKey, onReplace }: { publicKey: string; onReplace: () => void }) {
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopied()
   return (
     <div className="keybox">
       <code>{publicKey}</code>
       <div className="toolbar">
-        <Button size="sm" onClick={async () => {
-          await navigator.clipboard.writeText(publicKey)
-          setCopied(true)
-          setTimeout(() => setCopied(false), 2000)
-        }}>{copied ? 'Copied' : 'Copy key'}</Button>
+        <Button size="sm" onClick={() => void copy(publicKey)}>{copied ? 'Copied' : 'Copy key'}</Button>
         <Button size="sm" variant="ghost" onClick={onReplace} title="Makes a new key. The old one stops working.">New key</Button>
       </div>
     </div>

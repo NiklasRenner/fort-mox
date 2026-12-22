@@ -1,9 +1,9 @@
 package dk.renner.vault.prices;
 
 /**
- * What a copy of a card is worth. The value of each finish (the higher of trend and low, none without a trend) is
+ * What a copy of a card is worth. The value of each finish (the higher of trend and low, but a low over 10x the trend is ignored; none without a trend) is
  * defined once, in SQL: the {@code value} / {@code value_foil} columns of the {@code product_price} view
- * (V18__value_in_product_price.sql), which {@code current_price} copies for today and the comparison date.
+ * (V18__value_in_product_price.sql, outlier rule V26__ignore_outlier_low.sql), which {@code current_price} copies for today and the comparison date.
  * This class holds the one other rule: which finish's value a copy gets. The frontend mirrors it in
  * {@code lib/value.ts}. Pure, no database.
  */

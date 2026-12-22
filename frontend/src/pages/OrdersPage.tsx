@@ -25,14 +25,14 @@ export default function OrdersPage() {
         {list.length} orders · {money(total)} spent, of which {money(shipping)} shipping and fees
         {marked.length > 0 && <> · {marked.length} marked refunded or never received</>}
       </>} />
-      <section className="panel flush">
+      <section className="panel flush table-scroll">
       <table className="table hoverable">
         <thead><tr><th>Date</th><th>Seller</th><th className="num">Articles</th><th className="num">Cards</th>
           <th className="num">Shipping</th><th className="num">Total</th><th>Imported from</th></tr></thead>
         <tbody>
           {list.map((o) => (
             <tr key={o.orderId} className={`clickable ${o.status ? 'struck' : ''}`} onClick={() => navigate(`/settings/orders/${o.orderId}`)}>
-              <td>{date(o.purchasedAt)}</td>
+              <td className="nowrap">{date(o.purchasedAt)}</td>
               <td>
                 {o.sellerUsername} <span className="muted small">{o.sellerCountry}</span>
                 {o.status && <> <Badge tone="accent">{orderStatusLabel[o.status]}</Badge></>}
@@ -41,7 +41,7 @@ export default function OrdersPage() {
               <td className="num">{money(o.merchandiseCents)}</td>
               <td className="num">{money(o.shippingCents + o.feeCents)}</td>
               <td className="num">{money(o.totalCents)}</td>
-              <td className="muted small ellipsis" title={o.sourceFile}>{o.sourceFile}</td>
+              <td className="muted small clip"><span className="cell-clip" title={o.sourceFile}>{o.sourceFile}</span></td>
             </tr>
           ))}
         </tbody>
