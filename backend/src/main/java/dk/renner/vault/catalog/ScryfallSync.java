@@ -39,7 +39,7 @@ public class ScryfallSync {
     private static final Logger log = LoggerFactory.getLogger(ScryfallSync.class);
     static final String STATE_KEY = "scryfall.syncedAt";
     /** Bump when ScryfallCardMapper stores more fields: existing data is then re-read from the downloaded file once. */
-    static final String SCHEMA = "10";
+    static final String SCHEMA = "11";
     static final String SCHEMA_KEY = "scryfall.schema";
     /** Order-independent checksum of the fields linking reads (not Scryfall's daily prices): LinkFingerprint reads it. */
     static final String CONTENT_KEY = "scryfall.contentHash";

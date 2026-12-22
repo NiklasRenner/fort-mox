@@ -41,6 +41,8 @@ public record CardSummary(
         String finish,
         /** Scryfall's name for this listing's special foil (surgefoil, silverfoil, ...; see Treatments), if any. */
         String foilTreatment,
-        /** Back face of a double-faced card (Scryfall "normal" size), else null. */
-        String imageBack
+        /** Back face of a double-faced card (same size as imageNormal), else null. */
+        String imageBack,
+        /** Who drew the art shown; art without the full card needs this credit next to it (Scryfall's image rules). */
+        String artist
 ) {}

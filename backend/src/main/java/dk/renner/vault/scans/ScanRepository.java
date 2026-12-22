@@ -25,13 +25,19 @@ public class ScanRepository {
                         String lighting, String notes, String name, String setCode, String setName,
                         String collectorNumber, String imageNormal, String source, String guide,
                         String guessPrintingId, Integer guessInliers, Integer guessMs, boolean confirmed,
-                        String importState, String finishes, Long sessionId) {}
+                        String importState, String finishes, Long sessionId, String versionOptions) {
+        /** The printings it could be, the suggested one first, while the version is still to be picked; else empty. */
+        List<String> versionIds() {
+            return versionOptions == null ? List.of() : List.of(versionOptions.split(","));
+        }
+    }
 
     private static final String SELECT = """
             SELECT s.id, s.file, s.sha256, s.content_type, s.bytes, s.original_name, s.taken_at, s.id_product,
                    s.printing_id, s.finish, s.sleeve, s.lighting, s.notes,
                    c.name, c.set_code, c.set_name, c.collector_number, c.image_normal,
-                   s.source, s.guide, s.guess_printing_id, s.guess_inliers, s.guess_ms, s.confirmed, s.import_state, c.finishes, s.session_id
+                   s.source, s.guide, s.guess_printing_id, s.guess_inliers, s.guess_ms, s.confirmed, s.import_state, c.finishes, s.session_id,
+                   s.version_options
               FROM scan_photo s
               LEFT JOIN scryfall_card c ON c.id = s.printing_id
             """;
@@ -91,6 +97,12 @@ public class ScanRepository {
         jdbc.sql("""
                 UPDATE scan_photo SET source = 'live', guide = ?, guess_printing_id = ?, guess_inliers = ?, guess_ms = ?
                  WHERE id = ?""").params(guide, guessPrintingId, guessInliers, guessMs, id).update();
+    }
+
+    /** The printings a frame could be, the suggested one first; empty: settled. */
+    public void setVersionOptions(long id, List<String> printingIds) {
+        jdbc.sql("UPDATE scan_photo SET version_options = ? WHERE id = ?")
+                .params(printingIds.isEmpty() ? null : String.join(",", printingIds), id).update();
     }
 
     public void setConfirmed(long id, boolean confirmed) {

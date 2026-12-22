@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** The Scryfall printings the scanner can recognise, read from {@code scryfall_card}. */
 @Repository
@@ -23,7 +24,7 @@ public class ReferenceCards {
     /**
      * What the scanner shows about a printing. {@code finishes} is Scryfall's list, e.g. "nonfoil,foil".
      * {@code back}: this is the printing's back face (a double-faced card), and {@code imageNormal} is that face's
-     * picture; {@code id} is still the printing's. {@code flavorName}: the other name a crossover printing carries
+     * picture (the JPEG, see ScryfallCardMapper); {@code id} is still the printing's. {@code flavorName}: the other name a crossover printing carries
      * (Scryfall's flavor_name), or null.
      */
     public record Card(String id, String oracleId, String name, String setCode, String setName, String collectorNumber,
@@ -74,7 +75,8 @@ public class ReferenceCards {
                    String imageNormal, String imageBack, String finishes, String flavorName) {}
         var rows = new HashMap<String, Row>();
         jdbc.sql("""
-                SELECT id, oracle_id, name, set_code, set_name, collector_number, image_normal, image_back, finishes,
+                SELECT id, oracle_id, name, set_code, set_name, collector_number,
+                       COALESCE(image_jpeg, image_normal) AS image_normal, COALESCE(image_back_jpeg, image_back) AS image_back, finishes,
                        flavor_name
                   FROM scryfall_card WHERE id IN (%s)""".formatted(marks))
                 .params(printings).query(Row.class).list()
@@ -88,6 +90,47 @@ public class ReferenceCards {
                     back ? r.imageBack() : r.imageNormal(), r.finishes(), back, r.flavorName()));
         }
         return out;
+    }
+
+    private static final Pattern STAMPED = Pattern.compile("(\\d+)[ps]"), SERIALISED = Pattern.compile("(\\d+)z");
+
+    /**
+     * The regular printing a stamped one is a copy of, or the card itself when it isn't one (or the regular isn't
+     * known). Scryfall lists cards with a stamp as printings of their own: promo pack cards (planeswalker symbol) and
+     * prerelease cards (date) as set "p" + the set's code, number + "p" or "s"; serialised cards in the same set,
+     * number + "z". The picture and the small print are the regular card's; only the stamp differs.
+     */
+    public Card regular(Card card) {
+        var serialised = SERIALISED.matcher(card.collectorNumber());
+        if (serialised.matches()) return copy(card, card.setCode(), serialised.group(1));
+        var stamped = STAMPED.matcher(card.collectorNumber());
+        if (stamped.matches() && card.setCode().length() > 3 && card.setCode().startsWith("p"))
+            return copy(card, card.setCode().substring(1), stamped.group(1));
+        return card;
+    }
+
+    private Card copy(Card card, String setCode, String number) {
+        return versions(card, setCode, List.of(number)).stream().findFirst().orElse(card);
+    }
+
+    /** The stamped copies of a regular printing (see {@link #regular}). */
+    public List<Card> stamped(Card regular) {
+        String n = regular.collectorNumber();
+        var out = new ArrayList<>(versions(regular, "p" + regular.setCode(), List.of(n + "p", n + "s")));
+        out.addAll(versions(regular, regular.setCode(), List.of(n + "z")));
+        return out;
+    }
+
+    /** Printings of the same card (same face) with these numbers in a set. */
+    private List<Card> versions(Card card, String setCode, List<String> numbers) {
+        if (card.oracleId() == null) return List.of();
+        var keys = jdbc.sql("""
+                SELECT c.id FROM scryfall_card c
+                 WHERE c.set_code = :set AND c.collector_number IN (:numbers) AND c.oracle_id = :oracle AND %s
+                 ORDER BY c.collector_number""".formatted(SCANNABLE))
+                .param("set", setCode).param("numbers", numbers).param("oracle", card.oracleId())
+                .query(String.class).list().stream().map(id -> card.back() ? backKey(id) : id).toList();
+        return List.copyOf(find(keys).values());
     }
 
     /** Every name a scannable card has ("A // B" for a double-faced one), crossover printings' other names included. */
@@ -135,10 +178,10 @@ public class ReferenceCards {
         return new ArrayList<>(jdbc.sql("""
                 SELECT CASE WHEN f.face = 0 THEN f.id ELSE substr(f.id, 1, 8) || '%2$s' || substr(f.id, 10) END AS id,
                        f.image AS image_normal FROM (
-                    SELECT c.id, 0 AS face, c.image_normal AS image, c.released_at, c.set_code, c.collector_number
+                    SELECT c.id, 0 AS face, COALESCE(c.image_jpeg, c.image_normal) AS image, c.released_at, c.set_code, c.collector_number
                       FROM scryfall_card c WHERE %1$s
                     UNION ALL
-                    SELECT c.id, 1, c.image_back, c.released_at, c.set_code, c.collector_number
+                    SELECT c.id, 1, COALESCE(c.image_back_jpeg, c.image_back), c.released_at, c.set_code, c.collector_number
                       FROM scryfall_card c WHERE %1$s AND c.image_back IS NOT NULL
                 ) f
                  ORDER BY f.id IN (SELECT COALESCE(p.printing_id, p.scryfall_id) FROM product p

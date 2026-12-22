@@ -12,7 +12,7 @@ export function card(over: Partial<CardSummary> = {}): CardSummary {
     trend: 120, trendFoil: 300, low: 100, lowFoil: 250, avg7: 118, avg7Foil: 290, trendPrev: 100, trendFoilPrev: 300,
     value: 120, valueFoil: 300, valuePrev: 100, valueFoilPrev: 300, linkMethod: 'CARDMARKET_ID', linkCertain: true,
     linkNote: 'Scryfall lists this exact Cardmarket product.', printingId: 'ring-cmm', finish: null, foilTreatment: null,
-    imageBack: null, ...over,
+    imageBack: null, artist: 'Test Artist', ...over,
   }
 }
 
@@ -66,7 +66,7 @@ export function deckCard(over: Partial<DeckCard> = {}): DeckCard {
   return {
     id: 11, board: 'main', quantity: 1, finish: 'nonfoil', scryfallId: 'ring-cmm', oracleId: 'oracle-ring', name: 'Sol Ring',
     setCode: 'cmm', setName: 'Commander Masters', collectorNumber: '410', manaCost: '{1}', typeLine: 'Artifact', cmc: 1,
-    colorIdentity: '', finishes: ['nonfoil', 'foil'], imageNormal: null, imageArtCrop: null, imageBack: null, gameChanger: false,
+    colorIdentity: '', finishes: ['nonfoil', 'foil'], imageNormal: null, imageArtCrop: null, imageBack: null, artist: 'Test Artist', gameChanger: false,
     canBeCommander: false, idProduct: 1, unitValueCents: 120, owned: 1, ownedPrinting: 1, legal: true, bannedAsCommander: false,
     outsideIdentity: false, tooMany: false, ...over,
   }
@@ -81,7 +81,7 @@ export function deckView(cards: DeckCard[], deck: Partial<Deck> = {}): DeckView 
     },
     summary: {
       cards: played.reduce((n, c) => n + c.quantity, 0), maybe: cards.length - played.length, valueCents: 1234, ownedCards: 1,
-      missingValueCents: 99, colorIdentity: 'B', gameChangers: 1, commanderArt: null,
+      missingValueCents: 99, colorIdentity: 'B', gameChangers: 1, commanderArt: null, commanderArtist: null,
       commanders: cards.filter((c) => c.board === 'commander').map((c) => c.name),
     },
     cards,
@@ -99,11 +99,11 @@ export function scan(id: number, over: Partial<ScanPhoto> = {}, toAdd: Partial<S
     takenAt: `2026-12-01T10:00:${String(id).padStart(2, '0')}Z`, idProduct: null, printingId: `printing-${id}`, finish: null,
     sleeve: 'none', lighting: null, notes: null, name: `Card ${id}`, setCode: 'tst', setName: 'Test Set', collectorNumber: `${id}`,
     imageNormal: null, source: 'live', guide: null, guessPrintingId: null, guessInliers: 100, guessMs: 1000, confirmed: false,
-    importState: 'pending', finishes: 'nonfoil,foil', sessionId: 3, ...over,
+    importState: 'pending', finishes: 'nonfoil,foil', sessionId: 3, versionOptions: null, ...over,
   }
   const known = photo.printingId !== null
   return {
     photo, finish: known ? 'nonfoil' : null, idProduct: known ? 100 + id : null, foil: false, owned: 0,
-    problem: known ? null : 'Pick the card', canBeCommander: false, anyNumber: false, ...toAdd,
+    problem: known ? null : 'Pick the card', canBeCommander: false, anyNumber: false, versions: [], ...toAdd,
   }
 }

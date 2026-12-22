@@ -3,6 +3,7 @@ package dk.renner.vault.scans;
 import dk.renner.vault.collection.CollectionRepository;
 import dk.renner.vault.decks.DeckService;
 import dk.renner.vault.decks.Printings;
+import dk.renner.vault.scans.recognition.ReferenceCards;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,14 +33,16 @@ public class ScanImport {
     private final CollectionRepository collection;
     private final DeckService decks;
     private final Printings printings;
+    private final ReferenceCards references;
 
     public ScanImport(JdbcClient jdbc, ScanRepository scans, CollectionRepository collection, DeckService decks,
-                      Printings printings) {
+                      Printings printings, ReferenceCards references) {
         this.jdbc = jdbc;
         this.scans = scans;
         this.collection = collection;
         this.decks = decks;
         this.printings = printings;
+        this.references = references;
     }
 
     /**
@@ -51,31 +54,34 @@ public class ScanImport {
      * @param problem   why it can't be added yet (no card, no finish, not sold on Cardmarket); null when it can
      * @param canBeCommander the card could lead a Commander deck (offered first when picking the commander)
      * @param anyNumber a basic land or the like: several copies scanned one after the other are expected, not a repeat
+     * @param versions  the printings it could be when the scanner couldn't tell, the suggested one first; else empty
      */
     public record Entry(ScanRepository.Photo photo, String finish, Integer idProduct, boolean foil, int owned, String problem,
-                        boolean canBeCommander, boolean anyNumber) {}
+                        boolean canBeCommander, boolean anyNumber, List<ReferenceCards.Card> versions) {}
 
     public List<Entry> list() {
         var photos = scans.byImportState(PENDING);
         var ids = photos.stream().map(ScanRepository.Photo::printingId).filter(Objects::nonNull).distinct().toList();
         var cards = printings.byIds(ids);
+        var versions = references.find(photos.stream().flatMap(p -> p.versionIds().stream()).distinct().toList());
         var out = new ArrayList<Entry>();
-        for (var p : photos) out.add(entry(p, p.printingId() == null ? null : cards.get(p.printingId())));
+        for (var p : photos) out.add(entry(p, p.printingId() == null ? null : cards.get(p.printingId()),
+                p.versionIds().stream().map(versions::get).filter(Objects::nonNull).toList()));
         return out;
     }
 
     Entry entry(ScanRepository.Photo p) {
-        return entry(p, null);
+        return entry(p, null, List.of());
     }
 
-    private Entry entry(ScanRepository.Photo p, Printings.Printing card) {
-        if (p.printingId() == null) return new Entry(p, null, null, false, 0, "Pick the card", false, false);
+    private Entry entry(ScanRepository.Photo p, Printings.Printing card, List<ReferenceCards.Card> versions) {
+        if (p.printingId() == null) return new Entry(p, null, null, false, 0, "Pick the card", false, false, versions);
         String finish = p.finish() != null ? p.finish() : ScanTags.defaultFinish(p.finishes());
         boolean foil = !"nonfoil".equals(finish);
         Integer product = listingFor(p.printingId(), finish);
         int owned = owned(p.printingId(), foil);
         return new Entry(p, finish, product, foil, owned, product == null ? "Not sold on Cardmarket, can't be added" : null,
-                card != null && card.canBeCommander(), card != null && card.anyNumber());
+                card != null && card.canBeCommander(), card != null && card.anyNumber(), versions);
     }
 
     /** The live scanner kept this frame: put it on the list (once; a photo sent twice isn't listed twice). */

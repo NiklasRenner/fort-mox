@@ -73,10 +73,10 @@ public final class Finishes {
     public void setFlags() {
         jdbc.sql("UPDATE product SET foil_only = (finishes IS NOT NULL AND ',' || finishes || ',' NOT LIKE '%,nonfoil,%')")
                 .update();
-        // the back face goes with the art: none for a listing shown without art (e.g. WITHDRAWN)
+        // the back face and the artist go with the art: none for a listing shown without art (e.g. WITHDRAWN)
         jdbc.sql("""
-                UPDATE product SET image_back = CASE WHEN image_normal IS NOT NULL
-                    THEN (SELECT sc.image_back FROM scryfall_card sc WHERE sc.id = product.scryfall_id) END""").update();
+                UPDATE product SET (image_back, artist) = (SELECT sc.image_back, sc.artist FROM scryfall_card sc
+                    WHERE sc.id = product.scryfall_id AND product.image_normal IS NOT NULL)""").update();
         jdbc.sql("UPDATE product SET link_certain = link_method IN " + LinkMethod.CERTAIN
                 + ", printing_id = CASE WHEN link_method IN " + LinkMethod.SAME_PRINTING + " THEN scryfall_id END").update();
         // Next to its etched listing, the printing's own listing sells what's left (e.g. just the foil)

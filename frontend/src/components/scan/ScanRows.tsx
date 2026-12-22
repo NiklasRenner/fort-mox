@@ -6,7 +6,7 @@ import ScanPicker from '../ScanPicker'
 import { Badge, Button, Segmented } from '../ui'
 import { FINISH_LABEL, finishesOf } from '../../lib/liveScan'
 import type { RepeatChoice, RepeatGroup } from '../../lib/scanImport'
-import { cardOf, tagsOf } from '../../lib/scanLabel'
+import { cardOf, stampOf, tagsOf } from '../../lib/scanLabel'
 import { useTask } from '../../lib/useTask'
 
 /** A scan that wasn't recognised (or can't be added as it is): the photo, big enough to see, and the card search. */
@@ -27,6 +27,35 @@ export function FixRow({ entry, onChanged }: { entry: ScanToAdd; onChanged: () =
         <div className="scan-row-actions">
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove()}>Remove this scan</Button>
         </div>
+      </div>
+    </li>
+  )
+}
+
+/** The scanner knows the card but not which version (regular or stamped promo, or a reprint): the photo and the choices. */
+export function VersionRow({ entry, onChanged }: { entry: ScanToAdd; onChanged: () => void }) {
+  const { busy, error, pickVersion } = useSaveScan(entry, onChanged)
+  return (
+    <li className="live-row needs fix-row">
+      <a href={api.scanImageUrl(entry.photo)} target="_blank" rel="noreferrer" className="fix-photo" title="Open the photo">
+        <img src={api.scanImageUrl(entry.photo)} alt="The scanned photo" />
+      </a>
+      <div className="grow">
+        <div>{entry.photo.name}</div>
+        {error && <div className="down small">{error}</div>}
+        <ul className="version-options" aria-label={`Versions of ${entry.photo.name}`}>
+          {entry.versions.map((c, i) => (
+            <li key={c.id}>
+              <button type="button" disabled={busy} title={`${c.name} · ${c.setName} #${c.collectorNumber}`}
+                      onClick={() => void pickVersion(c.id)}>
+                <CardImage card={{ name: c.name, imageNormal: c.imageNormal, setName: c.setName }} />
+                <span className="small">{c.setCode.toUpperCase()} #{c.collectorNumber}</span>
+                <span className="small muted">{stampOf(c) ?? 'Regular'}</span>
+                {i === 0 && <Badge>Suggested</Badge>}
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
     </li>
   )
@@ -107,8 +136,14 @@ function useSaveScan(entry: ScanToAdd, onChanged: () => void) {
   })
   const save = (printingId: string | null, finish: ScanFinish | null) =>
     change(() => api.updateScan(entry.photo.id, { ...tagsOf(entry.photo), printingId, finish, confirmed: true }))
+  /** the finish is kept when it's the suggested version, else left to the backend (it may not come in that finish) */
+  const pickVersion = (printingId: string) => {
+    const finish = printingId === entry.photo.printingId ? entry.photo.finish : null
+    return change(() => api.updateScan(entry.photo.id,
+      { ...tagsOf(entry.photo), printingId, finish, confirmed: true, versionPicked: true }))
+  }
   const remove = () => change(() => api.skipScan(entry.photo.id))
-  return { busy, error, save, remove }
+  return { busy, error, save, pickVersion, remove }
 }
 
 function cardOfScan({ photo }: ScanToAdd): ScanCard | null {

@@ -15,7 +15,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -75,13 +77,19 @@ public class ScanService {
     }
 
     public synchronized Optional<ScanRepository.Photo> update(long id, ScanRepository.Tags tags) throws IOException {
-        return update(id, tags, null);
+        return update(id, tags, null, false);
     }
 
-    /** Replaces the tags; {@code confirmed} null leaves that flag as it is. */
-    public synchronized Optional<ScanRepository.Photo> update(long id, ScanRepository.Tags tags, Boolean confirmed)
-            throws IOException {
-        if (repo.update(id, tags) == 0) return Optional.empty();
+    /**
+     * Replaces the tags; {@code confirmed} null leaves that flag as it is. A version still to be picked is settled by
+     * another printing, or by {@code versionPicked} (the suggested one was right).
+     */
+    public synchronized Optional<ScanRepository.Photo> update(long id, ScanRepository.Tags tags, Boolean confirmed,
+                                                              boolean versionPicked) throws IOException {
+        var before = repo.find(id).orElse(null);
+        if (before == null) return Optional.empty();
+        repo.update(id, tags);
+        if (versionPicked || !Objects.equals(before.printingId(), tags.printingId())) repo.setVersionOptions(id, List.of());
         if (confirmed != null) repo.setConfirmed(id, confirmed);
         writeManifest();
         return repo.find(id);
@@ -93,6 +101,11 @@ public class ScanService {
         repo.setGuess(id, guide, printingId, inliers, millis);
         writeManifest();
         return repo.find(id).orElseThrow();
+    }
+
+    /** The scanner couldn't tell which version it is: the printings it could be, the suggested one first. */
+    public synchronized void askVersion(long id, List<String> printingIds) {
+        repo.setVersionOptions(id, printingIds);
     }
 
     public synchronized boolean delete(long id) throws IOException {

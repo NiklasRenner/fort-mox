@@ -36,6 +36,8 @@ worth, and look up the price history of any card, with art and details from Scry
 - **Import**: drop in anything. Order CSVs, price guides and product lists are recognised by content, and nothing
   is imported twice.
 
+How the whole system works, page by page, with the reasons and the known issues, is in [docs/](docs/README.md).
+
 ## Running it (Windows)
 
 Needs a JDK 21+ and Node.js 20+.
@@ -101,7 +103,7 @@ to https (off by default).
    test data are under Settings → Scanner.
 3. Every card scanned also lands on **Add to collection** (`/scan/add`), one session at a time (tick several to do
    them together; with one session, the deck option takes its name), which keeps it until you add or remove it
-   there: fix card or finish, remove mistakes, then *Add to collection*. Each scan becomes one copy of that printing's
+   there: fix card, version or finish, remove mistakes, then *Add to collection*. Each scan becomes one copy of that printing's
    Cardmarket listing in that finish (a printing Cardmarket doesn't sell can't be added). Cards you already have
    (from your orders, most likely) are asked about first, per card: skip, add only the copies beyond the ones you
    have, or add all again. Tick *Also save these as a deck* to register them as a deck in the same go (new or
@@ -122,7 +124,16 @@ model decides whether there is a card in the frame at all: if not (the table bet
 captured. *Capture now* skips that check. Printings with the same art (reprints) score alike. Then the
 photo is straightened using the outline that matched, and its bottom-left corner (collector number and set code,
 e.g. "R 0459 / MH3") is compared with the same corner of each reprint's Scryfall image (`CollectorLine`, no OCR
-needed): the closest wins. Only when that's too close to call are you asked which printing.
+needed): the closest wins.
+
+Stamped promos need one step more (`VersionPicker`, `StampCheck`): a promo pack card (planeswalker symbol), a prerelease
+card (date) and a serialised card have the regular card's art and small print. So they're first put together with their
+regular card (Scryfall numbers them 190p, 190s, 190z), and the spot where the two images differ most is compared with
+the photo. No stamp there: it's the regular card, without asking. A stamp there: the promo is suggested, and you're
+asked. Can't tell (glare, or the back was scanned): the regular card is suggested, and you're asked. Every version that
+isn't settled is asked under *Which version?* in the Fix step of *Add scanned cards*; until you pick, the scan has the
+suggested one. On 647 saved scans of regular cards this gave the right printing for 644 and asked about 43, the 3 wrong
+ones among them.
 
 ## Where things live
 

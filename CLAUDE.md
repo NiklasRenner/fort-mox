@@ -42,7 +42,9 @@ Read README.md first: it has the architecture, package map and data flow.
   `PageHeader` (Home is the exception: its headline is the collection value); one primary button per screen.
   The look is "Ember": a quiet warm near-black interface with few boxes, and colour that comes from the cards.
   `components/PageArt` puts the art of what the page is about behind its top (one per page at most; pages that aren't
-  about a card take a fixed one from `lib/pageArt.ts`). One set of colours on every page (tokens in `styles.css`):
+  about a card take a fixed one from `lib/pageArt.ts`). Scryfall's rules for its pictures: never blur, recolour or
+  distort them, and cropped art without the whole card needs the artist and "© Wizards of the Coast" on the same screen
+  (`PageArt` writes it from `artist`). One set of colours on every page (tokens in `styles.css`):
   `--accent` (orange) = the main action, links, charts, needs attention; `--chosen` (deep ember) = the tab, option, filter
   or row that is on; `--control` = every other button and select; `--field` = what you type in; `--box`
   (`<Panel tone="box">`) = the one see-through box, for things you work in. Never style a button or box for one page, and

@@ -109,6 +109,27 @@ describe('Add scanned cards', () => {
     await waitFor(() => expect(app.changes().at(-1)![0]).toBe('POST /scans/to-add/2/skip'))
   })
 
+  it('asks which version a scan is when the scanner could not tell', async () => {
+    const version = (id: string, setCode: string, collectorNumber: string) => ({
+      id, oracleId: 'o', name: 'Bear', setCode, setName: 'Set', collectorNumber, imageNormal: null, finishes: 'nonfoil,foil' })
+    const bear = scan(6, { name: 'Bear', printingId: 'regular', finish: 'foil' },
+      { versions: [version('regular', 'mh3', '190'), version('promo', 'pmh3', '190p')] })
+    let list = [bear]
+    const app = openApp('/scan/add', {
+      ...answers, 'GET /scans/to-add': () => list, 'PUT /scans/6': () => { list = [{ ...bear, versions: [] }]; return bear.photo },
+    })
+    expect(textOf(await screen.findByText(/picked/))).toBe('1 scan picked: 1 need a version.')
+    await step(/Deck & add/)
+    expect(screen.getByText(/1 without a version picked go in as the suggested one/)).toBeTruthy()
+    await step(/Fix/)
+    const [suggested, promo] = within(screen.getByRole('list', { name: 'Versions of Bear' })).getAllByRole('button')
+    expect(textOf(suggested)).toContain('RegularSuggested')
+    expect(textOf(promo)).toContain('Planeswalker stamp')
+    fireEvent.click(suggested)
+    await waitFor(() => expect(screen.queryByText('Which version?')).toBeNull())
+    expect(app.changes()).toMatchObject([['PUT /scans/6', { printingId: 'regular', finish: 'foil', versionPicked: true }]])
+  })
+
   it('changes a finish', async () => {
     const app = openApp('/scan/add', { ...answers, 'PUT /scans/1': list[0].photo })
     await step(/Finishes/)

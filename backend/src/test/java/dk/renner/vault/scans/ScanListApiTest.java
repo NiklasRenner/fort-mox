@@ -2,9 +2,11 @@ package dk.renner.vault.scans;
 
 import dk.renner.vault.AppTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
 import java.nio.file.Files;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -13,6 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** The scanner's sessions, the add-to-collection list and the phone's log, over HTTP. */
 class ScanListApiTest extends AppTest {
+    @Autowired ScanService scans;
+    @Autowired ScanImport toAdd;
+
     private long waiting(String printing, long session) {
         jdbc.sql("""
                 INSERT INTO scan_photo (file, sha256, content_type, bytes, taken_at, printing_id, source, import_state, session_id)
@@ -70,6 +75,30 @@ class ScanListApiTest extends AppTest {
                 .andExpect(jsonPath("$[0].problem").value("Pick the card"));
         mvc.perform(withJson(put("/api/scans/" + unknown), "{\"finish\":\"shiny\"}")).andExpect(status().isBadRequest());
         mvc.perform(withJson(put("/api/scans/999999"), "{}")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anOpenVersionIsAskedUntilOneIsPicked() throws Exception {
+        for (String id : new String[]{"regular", "promo"}) {
+            jdbc.sql("INSERT INTO scryfall_card (id, oracle_id, name, set_code, set_name, collector_number, finishes, image_normal) VALUES (?, 'o', 'Bear', ?, 'Set', '1', 'nonfoil,foil', 'x.jpg')")
+                    .params(id, id).update();
+        }
+        long session = read(post("/api/scans/sessions")).get("id").asLong();
+        long kept = waiting("regular", session), changed = waiting("regular", session);
+        for (long id : new long[]{kept, changed}) scans.askVersion(id, List.of("regular", "promo"));
+        String versions = "$[?(@.photo.id == %d)].versions[*].id";
+        mvc.perform(get("/api/scans/to-add")).andExpect(jsonPath(versions.formatted(kept), contains("regular", "promo")));
+
+        // picking a finish isn't an answer to which version
+        mvc.perform(withJson(put("/api/scans/" + kept), "{\"printingId\":\"regular\",\"finish\":\"foil\",\"confirmed\":true}"));
+        mvc.perform(get("/api/scans/to-add")).andExpect(jsonPath(versions.formatted(kept), hasSize(2)));
+
+        mvc.perform(withJson(put("/api/scans/" + kept), "{\"printingId\":\"regular\",\"versionPicked\":true}"));
+        mvc.perform(withJson(put("/api/scans/" + changed), "{\"printingId\":\"promo\"}"));
+        mvc.perform(get("/api/scans/to-add")).andExpect(jsonPath(versions.formatted(kept), empty()))
+                .andExpect(jsonPath(versions.formatted(changed), empty()));
+        toAdd.skip(kept);
+        toAdd.skip(changed);
     }
 
     @Test

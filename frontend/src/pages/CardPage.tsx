@@ -47,7 +47,7 @@ export default function CardPage() {
 
   return (
     <div className="card-page">
-      <PageArt src={card.imageArtCrop} glow />
+      <PageArt src={card.imageArtCrop} colorOnly />
       <section className="card-band">
         <aside className="card-visual">
           {hasBack

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import BackendBanner from './BackendBanner'
 import Logo from './Logo'
 
@@ -12,9 +12,14 @@ export default function Layout() {
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
+  // the tab you're already on takes you to its top (another page starts there by itself, see useScrollPlace)
+  const { pathname } = useLocation()
+  const toTop = (e: React.MouseEvent) => {
+    if ((e.target as Element).closest('a')?.pathname === pathname) window.scrollTo(0, 0)
+  }
   return (
     <div className="shell">
-      <header className={`topbar ${scrolled ? 'stuck' : ''}`}>
+      <header className={`topbar ${scrolled ? 'stuck' : ''}`} onClick={toTop}>
         {/* Not a tab stop: "Home" in the nav goes to the same page, so the logo needs no focus box. */}
         <Link to="/" className="brand" aria-label="Fort Mox home" tabIndex={-1} draggable={false}>
           <Logo />

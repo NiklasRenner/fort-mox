@@ -21,7 +21,7 @@ public class Printings {
     public record Printing(String id, String oracleId, String name, String setCode, String setName,
                            String collectorNumber, String releasedAt, String manaCost, String typeLine, String oracleText,
                            Double cmc, String colorIdentity, String finishes, String imageNormal, String imageArtCrop,
-                           String imageBack, String legalities, boolean gameChanger) {
+                           String imageBack, String artist, String legalities, boolean gameChanger) {
 
         public List<String> finishList() {
             return finishes == null ? List.of() : List.of(finishes.split(","));
@@ -43,7 +43,7 @@ public class Printings {
 
     private static final String SELECT = """
             SELECT id, oracle_id, name, set_code, set_name, collector_number, released_at, mana_cost, type_line,
-                   oracle_text, cmc, color_identity, finishes, image_normal, image_art_crop, image_back, legalities,
+                   oracle_text, cmc, color_identity, finishes, image_normal, image_art_crop, image_back, artist, legalities,
                    COALESCE(game_changer, 0) AS game_changer
             FROM scryfall_card sc""";
 

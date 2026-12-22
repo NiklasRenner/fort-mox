@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.stream.Stream;
 
 import static dk.renner.vault.scans.recognition.OpenCv.distance;
 
@@ -33,7 +34,8 @@ import static dk.renner.vault.scans.recognition.OpenCv.distance;
  *       inliers wins; the count says how sure we are.</li>
  * </ol>
  * Printings with the same art (reprints) look identical to both steps, so when several printings of the winning
- * card score close to it, they're all returned and the user picks.
+ * card score close to it, {@link VersionPicker} looks at the small print and for a promo stamp, and what it can't settle
+ * is asked.
  */
 @Service
 public class CardRecognizer {
@@ -66,6 +68,7 @@ public class CardRecognizer {
     private final ReferenceImages images;
     private final CardCorners corners;
     private final TextReader text;
+    private final VersionPicker versions;
     private final Semaphore scans = new Semaphore(SCANS_AT_ONCE);
     private final ExecutorService pool = Executors.newFixedThreadPool(WORKERS * SCANS_AT_ONCE,
             Thread.ofPlatform().name("card-check-", 0).daemon().factory());
@@ -74,13 +77,14 @@ public class CardRecognizer {
     private volatile long lastUse;
 
     public CardRecognizer(CardEmbedder embedder, EmbeddingIndex index, ReferenceCards cards, ReferenceImages images,
-                          CardCorners corners, TextReader text) {
+                          CardCorners corners, TextReader text, VersionPicker versions) {
         this.embedder = embedder;
         this.index = index;
         this.cards = cards;
         this.images = images;
         this.corners = corners;
         this.text = text;
+        this.versions = versions;
     }
 
     /** The guide rectangle, as fractions of the frame. */
@@ -100,14 +104,20 @@ public class CardRecognizer {
 
     /**
      * @param best        the winner, or null when nothing scored
-     * @param printings   other printings of the winner that scored about as well (same art); empty when it's clear
+     * @param printings   other versions of the winner it could be (same art, or its stamped promos), best first
      * @param others      the rest of the shortlist that scored anything, best first, for "not this card"
-     * @param printingRead the collector number / set code corner settled which of the same-art printings it is
+     * @param printingRead the photo itself settled which of those versions it is; when not, ask
      */
     public record Result(Verdict verdict, Candidate best, List<Candidate> printings, List<Candidate> others,
                          int indexed, long millis, boolean printingRead) {
         Result(Verdict verdict, Candidate best, List<Candidate> printings, List<Candidate> others, int indexed, long millis) {
             this(verdict, best, printings, others, indexed, millis, false);
+        }
+
+        /** The version isn't settled: the ones it could be, the suggested one first. Empty when there's nothing to ask. */
+        public List<ReferenceCards.Card> openVersions() {
+            if (best == null || printings.isEmpty() || printingRead) return List.of();
+            return Stream.concat(Stream.of(best), printings.stream()).map(Candidate::card).toList();
         }
 
         /** Nothing was looked up. */
@@ -211,10 +221,10 @@ public class CardRecognizer {
             result = decide(checked, indexed, 0, read.names());
         }
         photo.features().descriptors().release();
-        // 3. same art in several printings: the collector line tells them apart
-        if (result.best() != null && !result.printings().isEmpty() && result.best().corners() != null) {
-            result = pickPrinting(result, frame);
-            t.step("collector line");
+        // 3. which version of the card: same-art printings and stamped promos
+        if (result.best() != null) {
+            result = versions.pick(result, frame);
+            t.step("version");
         }
         t.log(result.verdict() + ", " + shortlist.size() + " candidates");
         return result;
@@ -406,30 +416,6 @@ public class CardRecognizer {
         if (m.corners() != null && !plausibleCard(m.corners(), photo.region().width(), photo.region().height()))
             m = SiftVerifier.Match.NONE;
         return new Candidate(c, m.inliers(), similarity.get(c.key()), m.corners() == null ? null : photo.inFrame(m.corners()));
-    }
-
-    /** Orders the winner and its same-art printings by how well their collector corner matches the photo's. */
-    private Result pickPrinting(Result r, Mat frame) {
-        var group = new ArrayList<Candidate>();
-        group.add(r.best());
-        group.addAll(r.printings());
-        double[] c = r.best().corners();
-        var quad = new Point[4];
-        for (int i = 0; i < 4; i++) quad[i] = new Point(c[i * 2] * frame.width(), c[i * 2 + 1] * frame.height());
-        var refs = new ArrayList<Mat>();
-        for (var g : group) refs.add(images.read(g.card()));
-        Mat flat = CollectorLine.flatten(frame, quad);
-        double[] s = CollectorLine.scores(flat, refs);
-        refs.forEach(m -> { if (m != null) m.release(); });
-        var order = new ArrayList<Integer>();
-        for (int i = 0; i < group.size(); i++) order.add(i);
-        order.sort((a, b) -> Double.compare(s[b], s[a]));
-        log.debug("Collector line: {}", order.stream().map(i -> group.get(i).card().setCode() + " "
-                + group.get(i).card().collectorNumber() + " " + String.format("%.3f", s[i])).toList());
-        boolean clear = s[order.get(0)] - s[order.get(1)] >= CollectorLine.CLEAR_LEAD;
-        var best = group.get(order.get(0));
-        var rest = order.subList(1, order.size()).stream().map(group::get).toList();
-        return new Result(r.verdict(), best, rest, r.others(), r.indexed(), r.millis(), clear);
     }
 
     private static Mat crop(Mat frame, Guide g) {

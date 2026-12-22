@@ -32,6 +32,14 @@ class CardRecognizerTest {
     }
 
     @Test
+    void openVersionsAreTheOnesToAskAboutSuggestedFirst() {
+        var r = CardRecognizer.decide(List.of(cand("ltr", "x", 334), cand("hoc", "x", 321), cand("other", "x", 120)), 10, 5);
+        assertThat(r.openVersions()).extracting(ReferenceCards.Card::id).containsExactly("ltr", "hoc");
+        assertThat(new CardRecognizer.Result(r.verdict(), r.best(), r.printings(), r.others(), 10, 5, true).openVersions()).isEmpty();
+        assertThat(CardRecognizer.decide(List.of(cand("a", "x", 200)), 10, 5).openVersions()).isEmpty();
+    }
+
+    @Test
     void theOtherFaceOfTheWinnerIsNotListedAgain() {
         var front = cand("a", "x", 300);
         var back = new Candidate(new ReferenceCards.Card("a", "x", "Card x", "set", "Set", "1", null, "nonfoil", true), 120, 0.4f, null);

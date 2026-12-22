@@ -18,8 +18,10 @@ import ScanAddPage from './pages/ScanAddPage'
 import ScanPage from './pages/ScanPage'
 import ScannerSettingsPage from './pages/ScannerSettingsPage'
 import { searchToCards } from './lib/cardsView'
+import { useScrollPlace } from './lib/useScrollPlace'
 
 export default function App() {
+  useScrollPlace()
   return (
     <Routes>
       {/* full screen, without the top menu: the camera gets the whole phone */}

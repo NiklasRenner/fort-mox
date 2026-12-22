@@ -42,7 +42,7 @@ export default function DeckPage() {
 
   return (
     <div className={`deck-page ${stats ? 'stats-on' : ''}`}>
-      <PageArt src={view.summary.commanderArt} />
+      <PageArt src={view.summary.commanderArt} artist={view.summary.commanderArtist} />
       <DeckHeader view={view} />
       <DeckSummary view={view}>
         <DeckActions deckId={id} tool={tool} setTool={setTool} stats={stats} setStats={setStats} />

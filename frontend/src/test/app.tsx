@@ -43,7 +43,8 @@ export function openApp(address: string, answers: Answers, { phone = false } = {
     if (answer === undefined) return new Response(null, { status: 204 })
     return new Response(typeof answer === 'string' ? answer : JSON.stringify(answer))
   })
-  vi.stubGlobal('scrollTo', () => {})
+  const scrolls: number[] = []
+  vi.stubGlobal('scrollTo', (_x: number, y: number) => { scrolls.push(y) })
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: phone && query.includes('max-width'), media: query, addEventListener() {}, removeEventListener() {},
   }))
@@ -60,6 +61,8 @@ export function openApp(address: string, answers: Answers, { phone = false } = {
     asked: (path: string) => sent.filter((s) => s.method === 'GET' && s.path === path).map((s) => Object.fromEntries(s.query)),
     /** everything sent that changes something, as ["METHOD /path", body] */
     changes: () => sent.filter((s) => s.method !== 'GET').map((s) => [`${s.method} ${s.path}`, s.body]),
+    /** where the page was told to scroll to, oldest first */
+    scrolls,
     /** where the app is now */
     address: () => screen.getByTestId('address').textContent,
   }

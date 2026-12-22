@@ -330,8 +330,9 @@ tr.struck td:nth-child(n+3) { text-decoration: line-through; }
 @keyframes searching { from { background-position: -50% 0 } to { background-position: 150% 0 } }
 
 /* ========== 4. layout ========== */
-/* isolate: the page art sits at z-index -1, behind everything in here */
-.shell { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 100vh; }
+/* No isolation here: the page art's z-index -1 puts it on the page's own background, and in one isolated layer as tall as
+   the Cards page (over 100,000 px) Chrome stops blurring what scrolls under the top bar. */
+.shell { position: relative; display: flex; flex-direction: column; min-height: 100vh; }
 /* the bar sits on the art; once the page scrolls under it, it turns to glass (Layout sets .stuck) */
 .topbar {
   position: sticky; top: 0; z-index: 10; height: var(--topbar-h);
@@ -357,15 +358,15 @@ tr.struck td:nth-child(n+3) { text-decoration: line-through; }
 .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-7); }
 
 /* --- the page's art (components/PageArt) ---
-   Three layers: a smooth glow in the art's own colours, the art itself on the right, and a fine grain that keeps a
-   626 px picture from looking like a stretched jpeg on a sharp screen. "glow" pages leave the picture out. */
+   Three layers: a plain gradient in one colour of the art (lib/artColor), the art itself on the right, and a fine grain
+   that keeps a 626 px picture from looking like a stretched jpeg on a sharp screen. "colorOnly" pages leave the picture
+   out. Scryfall's rules for its pictures: never blur or recolour them, and name the artist beside cropped art. */
 .page-art { position: absolute; z-index: -1; inset: 0 0 auto; height: 560px; overflow: hidden; pointer-events: none; animation: art-in .4s ease-out; }
 .page-art.leaving { opacity: 0; transition: opacity .4s; }
 @keyframes art-in { from { opacity: 0; } }
 /* no-repeat: at a fractional width a repeating mask wraps its solid end round to the first pixel, a faint line */
 .page-art > div { position: absolute; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
-.page-art-glow { inset: -160px -160px 0; background: var(--art) 50% 35% / cover; opacity: .46; filter: blur(100px) saturate(1.45);
-  -webkit-mask-image: linear-gradient(#000 25%, rgba(0, 0, 0, .4) 60%, transparent 92%); mask-image: linear-gradient(#000 25%, rgba(0, 0, 0, .4) 60%, transparent 92%); }
+.page-art-color { inset: 0; background: linear-gradient(rgb(var(--art-color) / .42) 15%, rgb(var(--art-color) / .17) 58%, transparent 95%); }
 .page-art-picture { right: 0; top: 0; width: min(720px, 60vw); height: 330px; background: var(--art) 50% 28% / cover; opacity: .85;
   -webkit-mask-image: linear-gradient(90deg, transparent, rgba(0, 0, 0, .5) 35%, #000 70%), linear-gradient(#000 25%, rgba(0, 0, 0, .35) 68%, transparent); -webkit-mask-composite: source-in;
   mask-image: linear-gradient(90deg, transparent, rgba(0, 0, 0, .5) 35%, #000 70%), linear-gradient(#000 25%, rgba(0, 0, 0, .35) 68%, transparent); mask-composite: intersect; }
@@ -376,6 +377,17 @@ tr.struck td:nth-child(n+3) { text-decoration: line-through; }
 /* the tabs sit on the art: darken it behind them, softly enough that no bar shows */
 .page-art::after { content: ''; position: absolute; inset: 0 0 auto; height: 120px;
   background: linear-gradient(rgb(var(--ground) / .62), rgb(var(--ground) / .52) 35%, rgb(var(--ground) / .22) 68%, transparent); }
+/* who made the art: a faint brush under the gear, in the page's own top margin, with the words in a bubble. Comes before
+   the page in .shell, so a button that reaches up there stays on top; only its open bubble lies over the page. */
+.page-art-credit { position: absolute; top: var(--topbar-h); right: calc(var(--space-6) + 11px); color: var(--text); }
+.page-art-credit > svg { opacity: .45; transition: opacity .12s; }
+.page-art-credit:hover > svg, .page-art-credit.open > svg, .page-art-credit:focus-visible > svg { opacity: 1; }
+.page-art-credit:hover, .page-art-credit.open, .page-art-credit:focus-visible { z-index: 3; }
+.page-art-credit .tip-bubble { right: calc(100% + 6px); top: -5px; width: max-content; max-width: calc(100vw - 72px); white-space: normal; }
+@media (max-width: 960px) { .page-art-credit { right: calc(var(--space-4) + 11px); } }
+@media (max-width: 700px) { .page-art-credit { right: calc(var(--space-4) + 7px); } }
+/* a bigger place to tap, without moving the brush */
+@media (pointer: coarse) { .page-art-credit { padding: 2px 14px 12px; margin: -2px -14px -12px; } .page-art-credit .tip-bubble { right: calc(100% - 8px); } }
 @media (max-width: 700px) { .page-art-picture { width: 100%; height: 250px; opacity: .5; } .page-art-picture.tall { height: 400px; opacity: .38; } }
 @media (prefers-reduced-motion: reduce) { .page-art { animation: none; } .page-art.leaving { transition: none; } }
 .footer { padding: var(--space-4) var(--space-6); color: var(--muted); font-size: var(--text-xs); border-top: 1px solid var(--line); text-align: center; }
@@ -455,15 +467,16 @@ tr.struck td:nth-child(n+3) { text-decoration: line-through; }
 .tile-qty.owned { color: var(--accent); }
 .tile-name { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-title { min-width: 0; display: flex; align-items: center; gap: var(--space-1); }
-.foil-mark { flex: none; display: inline-flex; cursor: help; border-radius: var(--radius-sm); }
+.tip-mark { flex: none; display: inline-flex; cursor: help; border-radius: var(--radius-sm); }
 /* a finger needs more than the star itself */
 @media (pointer: coarse) { .foil-mark { padding: 10px; margin: -10px; } }
 /* starts at the name, not at the star, so it always fits within the tile */
-.foil-tip { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 3; padding: 4px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm);
+.foil-mark .tip-bubble { left: 0; bottom: calc(100% + 4px); }
+.tip-bubble { position: absolute; z-index: 3; padding: 4px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--panel-2); color: var(--text); font-size: var(--text-sm); font-weight: 400; line-height: 1.3; white-space: nowrap; pointer-events: none;
   visibility: hidden; opacity: 0; transition: opacity .12s; }
-.foil-mark.open .foil-tip, .foil-mark:focus-visible .foil-tip { visibility: visible; opacity: 1; }
-@media (hover: hover) { .foil-mark:hover .foil-tip { visibility: visible; opacity: 1; } }
+.tip-mark.open .tip-bubble, .tip-mark:focus-visible .tip-bubble { visibility: visible; opacity: 1; }
+@media (hover: hover) { .tip-mark:hover .tip-bubble { visibility: visible; opacity: 1; } }
 .tile-set { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-price { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: 2px; }
 .totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -860,6 +873,10 @@ a.stat-link:hover .stat-label { color: var(--text); }
 .live-picker button { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; padding: 2px; border: 2px solid transparent;
   border-radius: var(--radius-sm); background: none; color: inherit; cursor: pointer; text-align: center; }
 .live-picker button.on { border-color: var(--accent); }
+.version-options { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
+.version-options button { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: 100%; padding: 4px; border: 2px solid transparent;
+  border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+.version-options button:hover:not(:disabled) { border-color: var(--accent); }
 
 /* Search syntax reference (SearchSyntax) */
 .syntax { gap: var(--space-3); }

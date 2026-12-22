@@ -13,6 +13,13 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
+// The version the app gives in its User-Agent (shared/Http). No build time in it, or every build would differ.
+springBoot {
+    buildInfo {
+        excludes = ['time']
+    }
+}
+
 repositories {
     mavenCentral()
 }

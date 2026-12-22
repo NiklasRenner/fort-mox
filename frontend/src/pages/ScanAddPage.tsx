@@ -7,7 +7,7 @@ import { ErrorBox, Loading } from '../components/Loading'
 import PageArt from '../components/PageArt'
 import DeckOptions from '../components/scan/DeckOptions'
 import OwnedScans from '../components/scan/OwnedScans'
-import { FinishRow, FixRow, RepeatRow } from '../components/scan/ScanRows'
+import { FinishRow, FixRow, RepeatRow, VersionRow } from '../components/scan/ScanRows'
 import SessionPicker from '../components/scan/SessionPicker'
 import { Button, ButtonLink, PageHeader, Panel } from '../components/ui'
 import { plural } from '../lib/format'
@@ -27,7 +27,7 @@ type Step = (typeof STEPS)[number][0]
 
 /**
  * Cards from the live scanner, waiting to go into the collection, as a short flow: pick the sessions, fix what
- * wasn't recognised and what was read twice, check finishes, decide about cards you already have, optionally save
+ * wasn't recognised, which version it is and what was read twice, check finishes, decide about cards you already have, optionally save
  * them as a deck, then add. Card and finish fixes are saved right away; the rest is decided at the final Add.
  */
 export default function ScanAddPage() {
@@ -63,6 +63,7 @@ export default function ScanAddPage() {
   }
 
   const unrecognised = list.filter((e) => e.problem)
+  const unclear = list.filter((e) => !e.problem && e.versions.length > 1)
   const repeats = findRepeats(list)
   const repeatChoice = (g: RepeatGroup) => repeatChoices[g.key] ?? defaultRepeatChoice(g)
   const removed = repeatsToRemove(repeats, repeatChoice)
@@ -71,15 +72,21 @@ export default function ScanAddPage() {
   const ownedChoice = (g: DuplicateGroup) => ownedChoices[g.key] ?? defaultChoice(g)
   const plan = decide(fresh, duplicates, ownedChoice)
   const cards = active.filter((e) => !e.problem)
+  const stillUnclear = active.filter((e) => unclear.includes(e)).length
   const stillBroken = active.filter((e) => e.problem).length
 
   const counts: Record<Step, number> = {
     scans: list.length,
-    fix: unrecognised.length + repeats.length,
+    fix: unrecognised.length + unclear.length + repeats.length,
     finish: 0,
     owned: duplicates.length,
     deck: 0,
   }
+  const todo = [
+    unrecognised.length > 0 && `${unrecognised.length} need a card`,
+    unclear.length > 0 && `${unclear.length} need a version`,
+    repeats.length > 0 && `${plural(repeats.length, 'card')} scanned twice in a row`,
+  ].filter(Boolean)
   const index = STEPS.findIndex(([s]) => s === step)
   const next = STEPS[index + 1]
   const prev = STEPS[index - 1]
@@ -135,8 +142,7 @@ export default function ScanAddPage() {
               <SessionPicker groups={groups} selected={selected} onChange={choose} onDeleted={refresh} />
               <p className="small muted">
                 {plural(list.length, 'scan')} picked
-                {unrecognised.length > 0 && <>: {unrecognised.length} need a card</>}
-                {repeats.length > 0 && <>{unrecognised.length > 0 ? ',' : ':'} {plural(repeats.length, 'card')} scanned twice in a row</>}.
+                {todo.length > 0 && <>: {todo.join(', ')}</>}.
               </p>
             </>
           )}
@@ -155,6 +161,17 @@ export default function ScanAddPage() {
                     </>
                   )}
               </Panel>
+              {unclear.length > 0 && (
+                <Panel title="Which version?" count={unclear.length} tone="attention">
+                  <p className="small muted">
+                    The photo doesn't show clearly which version these are. Promos look like the regular card except for
+                    a stamp in the lower right of the art; on others, compare the set code and number at the bottom left.
+                  </p>
+                  <ul className="live-list">
+                    {unclear.map((e) => <VersionRow key={e.photo.id} entry={e} onChanged={refresh} />)}
+                  </ul>
+                </Panel>
+              )}
               <Panel title="Scanned twice in a row" count={repeats.length}>
                 {repeats.length === 0
                   ? <p className="muted small">No card was scanned twice in a row.</p>
@@ -201,6 +218,7 @@ export default function ScanAddPage() {
                   {plural(plan.add.length, 'card')} into your collection
                   {plan.skip.length > 0 && <>, {plan.skip.length} skipped as already owned</>}
                   {removed.length > 0 && <>, {plural(removed.length, 'repeat')} removed</>}
+                  {stillUnclear > 0 && <>; {stillUnclear} without a version picked go in as the suggested one</>}
                   {stillBroken > 0 && <>; {stillBroken} still need a fix and stay on the list</>}.
                 </p>
                 {error && <p className="down small">{error}</p>}

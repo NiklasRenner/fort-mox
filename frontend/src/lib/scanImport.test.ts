@@ -4,7 +4,7 @@ import { commanderChoices, decide, defaultChoice, defaultRepeatChoice, findRepea
 
 let n = 0
 const entry = (idProduct: number | null, owned: number, foil = false, problem: string | null = null): ScanToAdd =>
-  ({ photo: { id: ++n } as ScanPhoto, finish: foil ? 'foil' : 'nonfoil', idProduct, foil, owned, problem, canBeCommander: false, anyNumber: false })
+  ({ photo: { id: ++n } as ScanPhoto, finish: foil ? 'foil' : 'nonfoil', idProduct, foil, owned, problem, canBeCommander: false, anyNumber: false, versions: [] })
 
 describe('splitReady', () => {
   it('groups scans of cards you already have, and leaves out the ones that need a fix', () => {

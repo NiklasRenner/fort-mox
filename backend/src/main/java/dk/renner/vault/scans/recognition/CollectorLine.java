@@ -36,10 +36,15 @@ final class CollectorLine {
 
     /** Similarity (about -1..1) of the flattened photo's collector corner to each reference image's, in order. */
     static double[] scores(Mat flatPhoto, List<Mat> references) {
+        return scores(flatPhoto, references, AREA);
+    }
+
+    /** The same for any part of the card ({@link StampCheck} looks at the spot where a promo has its stamp). */
+    static double[] scores(Mat flatPhoto, List<Mat> references, Rect area) {
         Mat photo = detail(flatPhoto);
-        var around = new Rect(AREA.x - Math.min(LEEWAY, AREA.x), AREA.y - LEEWAY,
-                AREA.width + LEEWAY + Math.min(LEEWAY, AREA.x), AREA.height + 2 * LEEWAY);
-        Mat search = new Mat(photo, around);
+        int x0 = Math.max(0, area.x - LEEWAY), y0 = Math.max(0, area.y - LEEWAY);
+        int x1 = Math.min(photo.width(), area.x + area.width + LEEWAY), y1 = Math.min(photo.height(), area.y + area.height + LEEWAY);
+        Mat search = new Mat(photo, new Rect(x0, y0, x1 - x0, y1 - y0));
         double[] out = new double[references.size()];
         for (int i = 0; i < out.length; i++) {
             Mat ref = references.get(i);
@@ -47,13 +52,18 @@ final class CollectorLine {
                 out[i] = -1;
                 continue;
             }
-            Mat sized = new Mat();
-            Imgproc.resize(ref, sized, new Size(SiftVerifier.REF_W, SiftVerifier.REF_H), 0, 0, Imgproc.INTER_AREA);
-            Mat template = new Mat(detail(sized), AREA);
+            Mat template = new Mat(detail(sized(ref)), area);
             Mat result = new Mat();
             Imgproc.matchTemplate(search, template, result, Imgproc.TM_CCOEFF_NORMED);
             out[i] = Core.minMaxLoc(result).maxVal;
         }
+        return out;
+    }
+
+    /** A Scryfall image at the size everything here is measured in (they usually are already). */
+    static Mat sized(Mat reference) {
+        Mat out = new Mat();
+        Imgproc.resize(reference, out, new Size(SiftVerifier.REF_W, SiftVerifier.REF_H), 0, 0, Imgproc.INTER_AREA);
         return out;
     }
 

@@ -7,8 +7,34 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ScryfallCardMapperTest {
-    private static final int MANA_COST = 9, TYPE_LINE = 10, ORACLE_TEXT = 11, CMC = 29, FLAVOR_NAME = 34, STATS = 35;
+    private static final int IMAGE_NORMAL = 14, IMAGE_LARGE = 15, IMAGE_ART = 16, IMAGE_BACK = 17, MANA_COST = 9, TYPE_LINE = 10, ORACLE_TEXT = 11, CMC = 29, FLAVOR_NAME = 34, STATS = 35,
+            IMAGE_JPEG = 36, IMAGE_BACK_JPEG = 37;
     private final JsonMapper json = JsonMapper.builder().build();
+
+    @Test
+    void picturesUseScryfallsNewSizes() {
+        // all twelve names were served side by side in December 2026
+        Object[] now = ScryfallCardMapper.toRow(card("""
+                {"id":"r","image_uris":{"normal":"n.jpg","large":"l.jpg","art_crop":"ac.jpg",
+                 "grid":"g.webp","display":"d.webp","art":"a.webp","jpeg":"n.jpg"}}"""));
+        assertThat(now[IMAGE_NORMAL]).isEqualTo("g.webp");
+        assertThat(now[IMAGE_LARGE]).isEqualTo("d.webp");
+        assertThat(now[IMAGE_ART]).isEqualTo("a.webp");
+        assertThat(now[IMAGE_JPEG]).as("the scanner's picture").isEqualTo("n.jpg");
+    }
+
+    @Test
+    void picturesFromAnOlderFileKeepTheirLinks() {
+        Object[] old = ScryfallCardMapper.toRow(card("""
+                {"id":"r","card_faces":[{"image_uris":{"normal":"n.jpg","large":"l.jpg","art_crop":"ac.jpg"}},
+                                        {"image_uris":{"normal":"b.jpg"}}]}"""));
+        assertThat(old[IMAGE_NORMAL]).isEqualTo("n.jpg");
+        assertThat(old[IMAGE_LARGE]).isEqualTo("l.jpg");
+        assertThat(old[IMAGE_ART]).isEqualTo("ac.jpg");
+        assertThat(old[IMAGE_BACK]).isEqualTo("b.jpg");
+        assertThat(old[IMAGE_JPEG]).isEqualTo("n.jpg");
+        assertThat(old[IMAGE_BACK_JPEG]).isEqualTo("b.jpg");
+    }
 
     /** Trimmed from Scryfall's ECL 348: a reversible card has types, text and mana value only on its faces. */
     @Test
@@ -69,7 +95,7 @@ class ScryfallCardMapperTest {
         Object[] row = ScryfallCardMapper.toRow(card("""
                 {"id":"z","name":"Arcane Signet","flavor_name":"Earth's Mightiest Emblem","set":"sld","collector_number":"908"}"""));
         assertThat(row[FLAVOR_NAME]).isEqualTo("Earth's Mightiest Emblem");
-        assertThat(row).hasSize(36);
+        assertThat(row).hasSize(38);
 
         Object[] faces = ScryfallCardMapper.toRow(card("""
                 {"id":"w","name":"A // B","card_faces":[{"name":"A","flavor_name":"X"},{"name":"B"}]}"""));

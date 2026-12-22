@@ -43,6 +43,8 @@ export interface CardSummary {
   foilTreatment: string | null
   /** Back face of a double-faced card, else null. */
   imageBack: string | null
+  /** Who drew the art shown. */
+  artist: string | null
 }
 
 export type LinkMethod = 'CARDMARKET_ID' | 'MANUAL' | 'SAME_NUMBER' | 'FREED_PRINTING' | 'OTHER_LISTING' | 'SPECIAL_FOIL' | 'WITHDRAWN' | 'SAME_SET' | 'TWIN_SET' | 'NAME_ONLY' | 'NONE'
@@ -382,6 +384,8 @@ export interface ScanTags {
   notes?: string | null
   /** live scanner: the user accepted or fixed the label (left as is when not sent) */
   confirmed?: boolean
+  /** this printing answers "which version?" (another printing does so by itself) */
+  versionPicked?: boolean
 }
 
 export interface ScanPhoto {
@@ -421,6 +425,8 @@ export interface ScanPhoto {
   finishes: string | null
   /** the scan session it was scanned in (null: scanned before sessions existed) */
   sessionId: number | null
+  /** printing ids it could be, comma-separated, while the version is still to be picked; see ScanToAdd.versions */
+  versionOptions: string | null
 }
 
 // ----- Live scanner -----
@@ -455,9 +461,9 @@ export interface LiveScanResult {
   result: {
     verdict: ScanVerdict
     best: ScanCandidate | null
-    /** other printings of the same card that scored about as well (same art): ask which */
+    /** other versions it could be (same art, or its stamped promos) */
     printings: ScanCandidate[]
-    /** the collector number / set code corner of the photo settled which of those printings it is */
+    /** the photo itself settled which of those versions it is; when not, it's asked on Add scanned cards */
     printingRead: boolean
     /** other cards from the shortlist that scored something, for "not this card" */
     others: ScanCandidate[]
@@ -513,6 +519,8 @@ export interface ScanToAdd {
   canBeCommander: boolean
   /** a basic land or the like: copies scanned one after the other are expected, not a repeat */
   anyNumber: boolean
+  /** the printings it could be when the scanner couldn't tell, the suggested one first; else empty */
+  versions: ScanCard[]
 }
 
 export interface ScanImportOutcome {
@@ -575,6 +583,7 @@ export interface DeckCard {
   imageNormal: string | null
   imageArtCrop: string | null
   imageBack: string | null
+  artist: string | null
   gameChanger: boolean
   canBeCommander: boolean
   /** the Cardmarket listing that prices it (card page link); null when Cardmarket doesn't sell this printing */
@@ -603,6 +612,8 @@ export interface DeckSummary {
   gameChangers: number
   /** the first commander's art (Scryfall art crop) */
   commanderArt: string | null
+  /** Who drew it. */
+  commanderArtist: string | null
   commanders: string[]
 }
 

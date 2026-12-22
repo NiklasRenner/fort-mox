@@ -1,6 +1,7 @@
 package dk.renner.vault.shared;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -10,10 +11,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.Properties;
 
 /** Minimal HTTP helper. Scryfall asks every client to send a User-Agent and Accept header. */
 public final class Http {
     private Http() {}
+
+    /** Names this app and its version (build.gradle), as Scryfall asks of programs that use its data and pictures. */
+    static final String USER_AGENT = "FortMox/" + version() + " (Magic card collection app)";
 
     private static final HttpClient CLIENT = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
@@ -21,9 +26,20 @@ public final class Http {
             .connectTimeout(Duration.ofSeconds(20))
             .build();
 
+    /** From the file Gradle's bootBuildInfo writes; "dev" when an IDE runs the classes without it. */
+    private static String version() {
+        try (InputStream in = Http.class.getResourceAsStream("/META-INF/build-info.properties")) {
+            var info = new Properties();
+            if (in != null) info.load(in);
+            return info.getProperty("build.version", "dev");
+        } catch (IOException e) {
+            return "dev";
+        }
+    }
+
     private static HttpRequest.Builder request(String url) {
         return HttpRequest.newBuilder(URI.create(url))
-                .header("User-Agent", "mtg-vault/0.1 (personal collection tracker)")
+                .header("User-Agent", USER_AGENT)
                 .header("Accept", "application/json;q=0.9,*/*;q=0.8")
                 .timeout(Duration.ofMinutes(10));
     }

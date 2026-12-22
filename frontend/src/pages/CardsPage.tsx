@@ -62,7 +62,7 @@ export default function CardsPage() {
   useEffect(() => { setLimit(PAGE) }, [q, owned, sort, perCard])
   useEffect(() => {
     const el = input.current
-    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
+    if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
   }, [])
 
   // Your collection is loaded in both views: in the catalogue it marks the cards you own.
@@ -97,10 +97,11 @@ export default function CardsPage() {
 
   const queryError = owned ? matches.error : results.error
   const busy = owned ? matches.isFetching : results.isFetching
+  const firstCard = owned ? shown[0]?.card : results.data?.cards[0]
 
   return (
     <div className="stack">
-      <PageArt src={owned ? shown[0]?.card.imageArtCrop : results.data?.cards[0]?.imageArtCrop} />
+      <PageArt src={firstCard?.imageArtCrop} artist={firstCard?.artist} />
       <PageHeader title="Cards"
                   subtitle={owned ? 'Your collection. Switch to All cards to search every Magic card on Cardmarket.'
                     : 'Every Magic card on Cardmarket. Cards you own are marked.'}

@@ -16,14 +16,24 @@ final class ScryfallCardMapper {
                 rarity, released_at, mana_cost, type_line, oracle_text, flavor_text, artist, image_normal, image_large,
                 image_art_crop, image_back, finishes, frame_effects, promo, full_art, scryfall_uri, cardmarket_uri,
                 layout, digital, border_color, promo_types, card_back_id, cmc, colors, game_changer, legalities,
-                color_identity, flavor_name, stats)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""";
+                color_identity, flavor_name, stats, image_jpeg, image_back_jpeg)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""";
 
     /**
      * The first columns of a row are the ones card linking reads; the rest (search fields) come after. Only these
      * go into ScryfallSync's content hash, so a new search field doesn't trigger a full re-link.
      */
     static final int LINK_COLUMNS = 29;
+
+    /**
+     * Scryfall's names for a picture, best first. It replaced its JPEGs with WebP in the same sizes (grid, display, art)
+     * and drops the old ones (large, art_crop; normal becomes jpeg) after 1 January 2027. The old names stay here for a
+     * bulk file from before that.
+     */
+    private static final List<String> CARD = List.of("grid", "jpeg", "normal"),
+            LARGE = List.of("display", "large"), ART = List.of("art", "art_crop");
+    /** The scanner stays on JPEG, which Scryfall keeps: its index was built from these, and WebP matches a little worse. */
+    private static final List<String> SCANNER = List.of("jpeg", "normal");
 
     static Object[] toRow(JsonNode c) {
         JsonNode faces = c.path("card_faces");
@@ -63,10 +73,10 @@ final class ScryfallCardMapper {
                 oracleText,
                 c.has("flavor_text") ? text(c, "flavor_text") : text(front, "flavor_text"),
                 c.has("artist") ? text(c, "artist") : text(front, "artist"),
-                text(images, "normal"),
-                text(images, "large"),
-                text(images, "art_crop"),
-                backImages == null ? null : text(backImages, "normal"),
+                image(images, CARD),
+                image(images, LARGE),
+                image(images, ART),
+                backImages == null ? null : image(backImages, CARD),
                 join(c.path("finishes")),
                 join(c.path("frame_effects")),
                 c.path("promo").asBoolean(false) ? 1 : 0,
@@ -84,7 +94,9 @@ final class ScryfallCardMapper {
                 legalities(c.path("legalities")),
                 wubrg(c.path("color_identity")),
                 flavorName(c, faces),
-                sameOnBothSides ? stats(front) : stats(c, faces)
+                sameOnBothSides ? stats(front) : stats(c, faces),
+                image(images, SCANNER),
+                backImages == null ? null : image(backImages, SCANNER)
         };
     }
 
@@ -174,6 +186,10 @@ final class ScryfallCardMapper {
             sj.add(t == null ? "" : t);
         }
         return any ? sj.toString() : null;
+    }
+
+    private static String image(JsonNode images, List<String> names) {
+        return names.stream().map(name -> text(images, name)).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     private static String text(JsonNode n, String field) {

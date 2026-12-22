@@ -59,7 +59,7 @@ export default function HomePage() {
 
   return (
     <div className="stack">
-      <PageArt src={picks.recent[0]?.card.imageArtCrop} />
+      <PageArt src={picks.recent[0]?.card.imageArtCrop} artist={picks.recent[0]?.card.artist} />
       {/* Home leads with the collection's value instead of a title. */}
       <header className="page-head value-head">
         <h1 className="sr-only">Home</h1>

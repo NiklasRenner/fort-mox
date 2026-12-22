@@ -20,10 +20,11 @@ export default function MarketPage() {
   const [minCents, setMin] = useState(100)
   const [era, setEra] = useState<Era>('MODERN')
   const movers = useQuery({ queryKey: ['movers', foil, minCents, era], queryFn: () => api.movers({ foil, minCents, era, limit: 24 }) })
+  const topRiser = movers.data?.risers[0]?.card
 
   return (
     <div className="stack">
-      <PageArt src={movers.data?.risers[0]?.card.imageArtCrop} />
+      <PageArt src={topRiser?.imageArtCrop} artist={topRiser?.artist} />
       <PageHeader title="Market movers"
                   subtitle={movers.data?.from ? <>Card value {date(movers.data.from)} → {date(movers.data.to)} (the higher of trend and low, like your collection)</> : 'Biggest value changes over the last week.'}
                   actions={<>

@@ -88,13 +88,14 @@ public class ScanController {
     }
 
     public record TagsBody(Integer idProduct, String printingId, String finish, String sleeve, String lighting, String notes,
-                           Boolean confirmed) {}
+                           Boolean confirmed, Boolean versionPicked) {}
 
-    /** Replaces all of a photo's tags (send the ones to keep too). {@code confirmed} is only changed when sent. */
+    /** Replaces all of a photo's tags (send the ones to keep too). {@code confirmed} is only changed when sent;
+     *  {@code versionPicked}: this printing answers "which version?". */
     @PutMapping("/{id}")
     public ScanRepository.Photo update(@PathVariable long id, @RequestBody TagsBody b) throws Exception {
         var tags = checked(() -> ScanTags.clean(b.idProduct(), b.printingId(), b.finish(), b.sleeve(), b.lighting(), b.notes()));
-        return checked(() -> scans.update(id, tags, b.confirmed()))
+        return checked(() -> scans.update(id, tags, b.confirmed(), Boolean.TRUE.equals(b.versionPicked())))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 

@@ -46,7 +46,7 @@ public class DeckService {
     public record DeckCard(long id, String board, int quantity, String finish, String scryfallId, String oracleId,
                            String name, String setCode, String setName, String collectorNumber, String manaCost,
                            String typeLine, Double cmc, String colorIdentity, List<String> finishes, String imageNormal,
-                           String imageArtCrop, String imageBack, boolean gameChanger, boolean canBeCommander, Integer idProduct,
+                           String imageArtCrop, String imageBack, String artist, boolean gameChanger, boolean canBeCommander, Integer idProduct,
                            Long unitValueCents, int owned, int ownedPrinting, Boolean legal, boolean bannedAsCommander,
                            boolean outsideIdentity, boolean tooMany) {}
 
@@ -60,7 +60,8 @@ public class DeckService {
      *                         first card's when there is no commander (formats without one, or none picked yet)
      */
     public record Summary(int cards, int maybe, long valueCents, int ownedCards, long missingValueCents,
-                          String colorIdentity, int gameChangers, String commanderArt, List<String> commanders) {}
+                          String colorIdentity, int gameChangers, String commanderArt,
+                          String commanderArtist, List<String> commanders) {}
 
     public record DeckView(DeckRepository.Deck deck, Summary summary, List<DeckCard> cards) {}
 
@@ -95,7 +96,7 @@ public class DeckService {
             if (p == null) {
                 cards.add(new DeckCard(r.id(), r.board(), r.quantity(), r.finish(), r.scryfallId(), null,
                         price != null ? price.name() : "Unknown card (Scryfall data not downloaded?)", null, null, null,
-                        null, null, null, null, List.of(), null, null, null, false, false, listing, unit, 0, 0, null, false, false, false));
+                        null, null, null, null, List.of(), null, null, null, null, false, false, listing, unit, 0, 0, null, false, false, false));
                 continue;
             }
             boolean outside = commanderFormat && deckIdentity != null && p.colorIdentity() != null
@@ -107,7 +108,7 @@ public class DeckService {
                     && Board.COMMANDER.key().equals(r.board());
             cards.add(new DeckCard(r.id(), r.board(), r.quantity(), r.finish(), r.scryfallId(), p.oracleId(), p.name(),
                     p.setCode(), p.setName(), p.collectorNumber(), p.manaCost(), p.typeLine(), p.cmc(), p.colorIdentity(),
-                    p.finishList(), p.imageNormal(), p.imageArtCrop(), p.imageBack(), p.gameChanger(), p.canBeCommander(), listing, unit,
+                    p.finishList(), p.imageNormal(), p.imageArtCrop(), p.imageBack(), p.artist(), p.gameChanger(), p.canBeCommander(), listing, unit,
                     owned.card(p.oracleId()), owned.printing(p.id()), legal(standing), bannedAsCommander,
                     outside, tooMany));
         }
@@ -154,7 +155,7 @@ public class DeckService {
     private static Summary summary(List<DeckCard> cards, String identity) {
         int count = 0, maybe = 0, gameChangers = 0;
         long value = 0, missingValue = 0;
-        String commanderArt = null, firstArt = null;
+        DeckCard commander = null, first = null; // the first of each that has a picture
         List<String> commanders = new ArrayList<>();
         // what the collection still has for each card, handed out to the deck's rows in order
         Map<String, Integer> left = new HashMap<>();
@@ -165,13 +166,13 @@ public class DeckService {
                 continue;
             }
             count += c.quantity();
-            String art = c.imageArtCrop() != null ? c.imageArtCrop() : c.imageNormal();
-            if (firstArt == null) firstArt = art;
+            String art = art(c);
+            if (first == null && art != null) first = c;
             if (c.unitValueCents() != null) value += c.unitValueCents() * c.quantity();
             if (c.gameChanger()) gameChangers++;
             if (Board.COMMANDER.key().equals(c.board())) {
                 commanders.add(c.name());
-                if (commanderArt == null) commanderArt = art;
+                if (commander == null && art != null) commander = c;
             }
             int have = c.oracleId() == null ? 0 : left.computeIfAbsent(c.oracleId(), k -> c.owned());
             int covered = Math.min(have, c.quantity());
@@ -181,8 +182,13 @@ public class DeckService {
         }
         String wubrg = identity == null ? null : "WUBRG".chars().filter(ch -> identity.indexOf(ch) >= 0)
                 .mapToObj(ch -> String.valueOf((char) ch)).collect(Collectors.joining());
+        DeckCard face = commander != null ? commander : first;
         return new Summary(count, maybe, value, ownedCards, missingValue, wubrg, gameChangers,
-                commanderArt != null ? commanderArt : firstArt, commanders);
+                face == null ? null : art(face), face == null ? null : face.artist(), commanders);
+    }
+
+    private static String art(DeckCard c) {
+        return c.imageArtCrop() != null ? c.imageArtCrop() : c.imageNormal();
     }
 
     // ----- edits -----

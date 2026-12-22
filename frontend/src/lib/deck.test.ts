@@ -5,7 +5,7 @@ import { averageManaValue, type CardGroup, columnCount, flowColumns, grouped, ow
 const card = (p: Partial<DeckCard>): DeckCard => ({
   id: 1, board: 'main', quantity: 1, finish: 'nonfoil', scryfallId: 's', oracleId: 'o', name: 'X', setCode: 'tst',
   setName: 'Test', collectorNumber: '1', manaCost: null, typeLine: 'Instant', cmc: 1, colorIdentity: 'R', finishes: ['nonfoil'],
-  imageNormal: null, imageArtCrop: null, imageBack: null, gameChanger: false, canBeCommander: false, idProduct: null, unitValueCents: null,
+  imageNormal: null, imageArtCrop: null, imageBack: null, artist: null, gameChanger: false, canBeCommander: false, idProduct: null, unitValueCents: null,
   owned: 0, ownedPrinting: 0, legal: true, bannedAsCommander: false, outsideIdentity: false, tooMany: false, ...p,
 })
 

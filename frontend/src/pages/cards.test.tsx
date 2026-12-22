@@ -151,6 +151,21 @@ describe('Card page', () => {
     expect((await screen.findByTitle(/^Search every card in/)).getAttribute('href')).toBe('/cards?scope=all&q=s%3D%22Kaldheim%22')
   })
 
+  it('starts at the top when you switch printing, but not when a filter changes the address', async () => {
+    const app = openApp('/card/1', { ...answers, 'GET /cards/3': detail, 'GET /cards/3/history': history, 'GET /collection': collection })
+    await opened()
+    expect(app.scrolls).toEqual([])
+    fireEvent.click(screen.getByRole('group', { name: 'Printings' }).querySelector('a[href="/card/3"]')!)
+    await waitFor(() => expect(app.address()).toBe('/card/3'))
+    expect(app.scrolls).toEqual([0])
+    fireEvent.click(screen.getByRole('link', { name: 'Cards' }))
+    fireEvent.change(await screen.findByLabelText('Sort'), { target: { value: 'name' } })
+    await waitFor(() => expect(app.address()).toBe('/cards?sort=name'))
+    expect(app.scrolls).toEqual([0, 0])
+    fireEvent.click(screen.getByRole('link', { name: 'Cards' }))
+    expect(app.scrolls).toEqual([0, 0, 0])
+  })
+
   it('switches to foil prices', async () => {
     openApp('/card/1', answers)
     await opened()

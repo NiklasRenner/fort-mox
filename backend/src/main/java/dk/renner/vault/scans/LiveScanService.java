@@ -2,6 +2,7 @@ package dk.renner.vault.scans;
 
 import dk.renner.vault.scans.recognition.CardRecognizer;
 import dk.renner.vault.scans.recognition.CardRecognizer.Guide;
+import dk.renner.vault.scans.recognition.ReferenceCards;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -67,6 +68,8 @@ public class LiveScanService {
             String finish = ScanTags.defaultFinish(best.card().finishes());
             photo = scans.update(id, new ScanRepository.Tags(null, best.card().id(), finish, photo.sleeve(),
                     photo.lighting(), photo.notes())).orElseThrow();
+            // a version the photo doesn't settle is asked on Add scanned cards
+            scans.askVersion(id, r.openVersions().stream().map(ReferenceCards.Card::id).toList());
         }
         return new Captured(scans.find(id).orElse(photo), r);
     }

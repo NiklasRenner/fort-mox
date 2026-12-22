@@ -29,7 +29,7 @@ public class CatalogRepository {
                    cp.value, cp.value_foil, cp.value_prev, cp.value_foil_prev,
                    cp.price, p.link_method, p.link_certain, p.link_note, p.printing_id, p.finish, p.foil_treatment,
                    COALESCE(p.printing_id, p.id_product) AS printing_key,
-                   p.image_back
+                   p.image_back, p.artist
             FROM product p
             LEFT JOIN current_price cp ON cp.id_product = p.id_product
             """;
